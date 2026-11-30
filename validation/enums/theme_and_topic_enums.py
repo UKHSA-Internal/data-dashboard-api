@@ -149,6 +149,7 @@ class _AntimicrobialResistanceTopic(Enum):
 class _AntimicrobialsTopic(Enum):
     ANTIBIOTICS = "antibiotics"
 
+
 class _PathogenGenomicsTopic(Enum):
     PATHOGENS = "pathogens"
 
