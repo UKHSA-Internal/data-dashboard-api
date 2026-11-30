@@ -216,4 +216,12 @@ VALID_PARAMETERS = [
         "mpox_cases_countByMonth",
         "cases",
     ),
+    (
+        "infectious_disease",
+        "pathogen_genomics",
+        "pathogens",
+        "pathogens_sequencing_recordsByMonth",
+        "sequencing",
+    ),
+
 ]
