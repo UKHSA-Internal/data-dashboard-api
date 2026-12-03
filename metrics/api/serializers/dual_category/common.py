@@ -13,6 +13,13 @@ from metrics.domain.common.utils import (
 from metrics.domain.tables.dual_category import build_dual_category_plot_params
 
 VALID_BUTTERFLY_SEGEMENT_COUNT = 2
+X_DOMINANT_CHARTS = [
+    ChartTypes.stacked_bar.value,
+]
+
+Y_DOMINANT_CHARTS = [
+    ChartTypes.butterfly.value,
+]
 
 
 def _validate_axes_for_chart_type(
@@ -34,15 +41,15 @@ def _validate_axes_for_chart_type(
     Raises:
         serializers.ValidationError: If the axis configuration is invalid for the chart type
     """
-    is_stacked_bar = chart_type == ChartTypes.stacked_bar.value
-    is_butterfly = chart_type == ChartTypes.butterfly.value
+    is_x_dominant = chart_type in X_DOMINANT_CHARTS
+    is_y_dominant = chart_type in Y_DOMINANT_CHARTS
 
-    if is_stacked_bar and x_axis == ChartAxisFields.metric.name:
+    if is_x_dominant and x_axis == ChartAxisFields.metric.name:
         raise serializers.ValidationError(
             {"x_axis": (f"For {chart_type} charts, 'x_axis' value cannot be 'metric'.")}
         )
 
-    if is_butterfly and y_axis == ChartAxisFields.metric.name:
+    if is_y_dominant and y_axis == ChartAxisFields.metric.name:
         raise serializers.ValidationError(
             {"y_axis": (f"For {chart_type} charts, 'y_axis' value cannot be 'metric'.")}
         )
