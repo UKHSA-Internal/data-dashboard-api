@@ -2,8 +2,15 @@ import datetime
 
 import pytest
 
+from metrics.domain.charts.chart_settings.base import (
+    LEGEND_MAX_HEIGHT,
+    get_legend_y_position,
+)
 from metrics.domain.charts.chart_settings.dual_category import DualCategoryChartSettings
-from metrics.domain.charts.chart_settings.single_category import COMPACT_X_AXIS_NTICKS
+from metrics.domain.charts.chart_settings.single_category import (
+    COMPACT_X_AXIS_NTICKS,
+    X_AXIS_TITLE_STANDOFF_PX,
+)
 from metrics.domain.models import ChartGenerationPayload, PlotGenerationData
 from tests.conftest import fake_plot_data
 
@@ -31,6 +38,7 @@ class TestDualCategoryChartSettings:
         assert x_axis_config["nticks"] == COMPACT_X_AXIS_NTICKS
         assert x_axis_config["ticklabeloverflow"] == "allow"
         assert x_axis_config["automargin"] is True
+        assert x_axis_config["title"]["standoff"] == X_AXIS_TITLE_STANDOFF_PX
 
     def test_categorical_x_axis_does_not_use_responsive_tick_limit(
         self, fake_dual_category_chart_settings: DualCategoryChartSettings
@@ -82,13 +90,27 @@ class TestDualCategoryChartSettings:
             "legend": {
                 "font": chart_settings._get_tick_font_config(),
                 "orientation": "h",
-                "y": 1.0,
+                "yref": "paper",
+                "y": get_legend_y_position(has_x_axis_title=True),
                 "x": 0.5,
                 "xanchor": "center",
-                "yanchor": "bottom",
+                "yanchor": "top",
+                "maxheight": LEGEND_MAX_HEIGHT,
                 "entrywidth": 80,
             },
         }
+
+    def test_get_legend_config_without_x_axis_title(
+        self, fake_dual_category_chart_settings: DualCategoryChartSettings
+    ):
+        fake_dual_category_chart_settings._chart_generation_payload.x_axis_title = ""
+
+        legend_config = fake_dual_category_chart_settings._get_legend_config()
+
+        assert legend_config["legend"]["y"] == get_legend_y_position(
+            has_x_axis_title=False
+        )
+        assert legend_config["legend"]["maxheight"] == LEGEND_MAX_HEIGHT
 
     def test_get_legend_config_includes_legend_title_when_provided(
         self, fake_dual_category_chart_settings: DualCategoryChartSettings
@@ -111,10 +133,12 @@ class TestDualCategoryChartSettings:
             "legend": {
                 "font": chart_settings._get_tick_font_config(),
                 "orientation": "h",
-                "y": 1.0,
+                "yref": "paper",
+                "y": get_legend_y_position(has_x_axis_title=True),
                 "x": 0.5,
                 "xanchor": "center",
-                "yanchor": "bottom",
+                "yanchor": "top",
+                "maxheight": LEGEND_MAX_HEIGHT,
                 "entrywidth": 80,
                 "title": {
                     "text": f"<b>{legend_title}</b>",

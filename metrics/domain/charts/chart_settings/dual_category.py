@@ -30,12 +30,7 @@ class DualCategoryChartSettings(SingleCategoryChartSettings):
             The configuration for the legend.
         """
         legend_config = {
-            "font": self._get_tick_font_config(),
-            "orientation": "h",
-            "y": 1.0,
-            "x": 0.5,
-            "xanchor": "center",
-            "yanchor": "bottom",
+            **self._get_horizontal_legend_config(),
             "entrywidth": 80,
         }
 

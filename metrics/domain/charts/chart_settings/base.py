@@ -9,6 +9,18 @@ from metrics.domain.models.plots import ChartGenerationPayload
 
 logger = logging.getLogger(__name__)
 
+LEGEND_MAX_HEIGHT = 0.5
+LEGEND_Y_POSITION = -0.2
+LEGEND_X_AXIS_TITLE_OFFSET = 0.15
+
+
+def get_legend_y_position(*, has_x_axis_title: bool) -> float:
+    """Return the paper-relative position for the legend's top edge."""
+    if has_x_axis_title:
+        return round(LEGEND_Y_POSITION - LEGEND_X_AXIS_TITLE_OFFSET, 2)
+
+    return LEGEND_Y_POSITION
+
 
 class ChartSettings(ABC):
     narrow_chart_width = DEFAULT_CHART_WIDTH
@@ -67,6 +79,21 @@ class ChartSettings(ABC):
             "height": self.height,
             "width": self.width,
             "showlegend": True,
+        }
+
+    def _get_horizontal_legend_config(self) -> dict:
+        """Return the shared below plot legend config."""
+        return {
+            "font": self._get_tick_font_config(),
+            "orientation": "h",
+            "yref": "paper",
+            "y": get_legend_y_position(
+                has_x_axis_title=bool(self._chart_generation_payload.x_axis_title)
+            ),
+            "x": 0.5,
+            "xanchor": "center",
+            "yanchor": "top",
+            "maxheight": LEGEND_MAX_HEIGHT,
         }
 
     def _get_date_tick_format(self, *, weekly: bool = False) -> str:

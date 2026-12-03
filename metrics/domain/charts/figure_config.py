@@ -11,13 +11,17 @@ import textwrap
 from collections.abc import Mapping
 from typing import Any
 
+from metrics.domain.charts.chart_settings.base import (
+    LEGEND_MAX_HEIGHT,
+    get_legend_y_position,
+)
 from metrics.domain.charts.chart_settings.single_category import (
     COMPACT_X_AXIS_NTICKS,
     FULL_WIDTH_X_AXIS_NTICKS,
 )
 from metrics.domain.charts.chart_settings.subplot_chart_settings import (
-    ROTATED_SUBPLOT_LEGEND_CONFIG,
     ROTATED_SUBPLOT_MARGIN_CONFIG,
+    SUBPLOT_LEGEND_Y_POSITION_WITH_X_AXIS_TITLE,
 )
 
 AXIS_KEY_PATTERN = re.compile(r"^xaxis(?P<suffix>\d*)$")
@@ -35,8 +39,7 @@ ROTATED_CATEGORY_LABEL_MAX_CHARACTERS = 18
 ROTATED_Y_AXIS_TITLE_TOP_MARGIN = 50
 ROTATED_Y_AXIS_TITLE_FONT_SIZE = 14
 ROTATED_SUBPLOT_Y_AXIS_TITLE_ANGLE = -90
-ROTATED_LEGEND_Y_POSITION = -0.2
-ROTATED_LEGEND_X_AXIS_TITLE_OFFSET = 0.1
+X_AXIS_TITLE_CENTRE_POSITION = 0.5
 
 DOMAIN_COORDINATE_COUNT = 2
 
@@ -151,6 +154,63 @@ def _axis_pairs(layout: Mapping[str, Any]):
         y_axis = layout.get(y_axis_key)
         if isinstance(y_axis, Mapping):
             yield key, y_axis_key, x_axis, y_axis
+
+
+def _has_x_axis_title(layout: Mapping[str, Any]) -> bool:
+    """Returns whether the rendered layout has a title beneath its x-axis."""
+    for axis_key, axis in layout.items():
+        if AXIS_KEY_PATTERN.match(axis_key) and isinstance(axis, Mapping):
+            title = axis.get("title")
+            if isinstance(title, Mapping) and title.get("text"):
+                return True
+            if isinstance(title, str) and title:
+                return True
+
+    annotations = layout.get("annotations")
+    if not isinstance(annotations, (list, tuple)):
+        return False
+
+    return any(
+        isinstance(annotation, Mapping)
+        and annotation.get("xref") == "paper"
+        and annotation.get("yref") == "paper"
+        and annotation.get("x") == X_AXIS_TITLE_CENTRE_POSITION
+        and annotation.get("xanchor") == "center"
+        and annotation.get("yanchor") in {"bottom", "top"}
+        and annotation.get("showarrow") is False
+        and isinstance(annotation.get("y"), (int, float))
+        and annotation["y"] < 0
+        and bool(annotation.get("text"))
+        for annotation in annotations
+    )
+
+
+def _add_legend_config(
+    *,
+    layout: dict,
+    source_legend: Mapping[str, Any],
+    use_subplot_title_clearance: bool = False,
+) -> None:
+    """Apply the shared below-plot legend policy to a responsive layout."""
+    legend = copy.deepcopy(dict(source_legend))
+    has_x_axis_title = _has_x_axis_title(layout)
+    legend_y_position = (
+        SUBPLOT_LEGEND_Y_POSITION_WITH_X_AXIS_TITLE
+        if use_subplot_title_clearance and has_x_axis_title
+        else get_legend_y_position(has_x_axis_title=has_x_axis_title)
+    )
+    legend.update(
+        {
+            "orientation": "h",
+            "yref": "paper",
+            "y": legend_y_position,
+            "x": 0.5,
+            "xanchor": "center",
+            "yanchor": "top",
+            "maxheight": LEGEND_MAX_HEIGHT,
+        }
+    )
+    layout["legend"] = legend
 
 
 def _wrap_rotated_category_label(category: Any) -> Any:
@@ -374,9 +434,6 @@ def _build_layout_configs(
         compact_rotated_layout["annotations"] = compact_rotated_annotations
 
     if rotate_compact and rotate_subplot_grid:
-        legend = copy.deepcopy(layout.get("legend", {}))
-        legend.update(copy.deepcopy(ROTATED_SUBPLOT_LEGEND_CONFIG))
-        compact_rotated_layout["legend"] = legend
         compact_rotated_layout["margin"] = copy.deepcopy(ROTATED_SUBPLOT_MARGIN_CONFIG)
 
     return full_layout, compact_layout, compact_rotated_layout
@@ -457,24 +514,6 @@ def _add_rotated_y_axis_title_annotation(*, layout: dict, source_margin: Any) ->
     )
     rotated_margin["t"] = ROTATED_Y_AXIS_TITLE_TOP_MARGIN
     layout["margin"] = rotated_margin
-
-
-def _add_rotated_legend_x_axis_title_spacing(*, layout: dict) -> None:
-    """Move the legend down when a rotated chart has a displayed x-axis title."""
-    legend = layout.get("legend")
-    if not isinstance(legend, dict):
-        return
-
-    has_x_axis_title = any(
-        isinstance(axis, Mapping)
-        and isinstance(axis.get("title"), Mapping)
-        and bool(axis["title"].get("text"))
-        for axis_key, axis in layout.items()
-        if AXIS_KEY_PATTERN.match(axis_key)
-    )
-    legend_y_position = legend.get("y")
-    if has_x_axis_title and isinstance(legend_y_position, (int, float)):
-        legend["y"] = round(legend_y_position - ROTATED_LEGEND_X_AXIS_TITLE_OFFSET, 2)
 
 
 def _count_bar_categories(traces: list | tuple) -> int:
@@ -561,19 +600,32 @@ def build_figure_config(
         _add_rotated_y_axis_title_annotation(
             layout=compact_rotated_layout, source_margin=layout.get("margin")
         )
-        # Only stacked bar charts require legend order changes as Plotly's default is
-        # to reverse them for stacked charts in horizontal layout so we need to put
-        # then back to default (normal) for vertical layouts
-        source_legend = layout.get("legend")
-        if isinstance(source_legend, Mapping):
-            compact_rotated_legend = copy.deepcopy(dict(source_legend))
-            compact_rotated_legend["y"] = ROTATED_LEGEND_Y_POSITION
-            compact_rotated_legend["yanchor"] = "top"
-            if layout.get("barmode") == "stack":
-                compact_rotated_legend["traceorder"] = "normal"
-            compact_rotated_layout["legend"] = compact_rotated_legend
-        _add_rotated_legend_x_axis_title_spacing(layout=compact_rotated_layout)
         compact_rotated_layout["height"] = _calculate_compact_bar_chart_height(traces)
+
+    source_legend = layout.get("legend")
+    if isinstance(source_legend, Mapping):
+        # Unrotated subplot titles sit beneath custom (sometime 2 lines) tick
+        # labels as annotations. Keep their legends below that annotation. A
+        # rotated subplot moves the shared title elsewhere so can continue to
+        # use the common rule
+        for responsive_layout, use_subplot_title_clearance in (
+            (full_layout, rotate_subplot_grid),
+            (compact_layout, rotate_subplot_grid),
+            (
+                compact_rotated_layout,
+                rotate_subplot_grid and not rotate_compact,
+            ),
+        ):
+            _add_legend_config(
+                layout=responsive_layout,
+                source_legend=source_legend,
+                use_subplot_title_clearance=use_subplot_title_clearance,
+            )
+
+        # Plotly reverses stacked horizontal bar legends by default. Restore the
+        # source order after rotating the chart.
+        if rotate_compact and layout.get("barmode") == "stack":
+            compact_rotated_layout["legend"]["traceorder"] = "normal"
 
     return {
         "full": {"data": full_data, "layout": full_layout},

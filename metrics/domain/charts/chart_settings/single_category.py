@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 FULL_WIDTH_CHART_MINIMUM = 1100
 FULL_WIDTH_X_AXIS_NTICKS = 13
 COMPACT_X_AXIS_NTICKS = 5
+X_AXIS_TITLE_STANDOFF_PX = 20
 
 
 class SingleCategoryChartSettings(ChartSettings):
@@ -61,6 +62,7 @@ class SingleCategoryChartSettings(ChartSettings):
             base_x_axis_config["title"] = {
                 "text": self._chart_generation_payload.x_axis_title,
                 "font": tick_font,
+                "standoff": X_AXIS_TITLE_STANDOFF_PX,
             }
 
         x_axis_type_config = (
@@ -158,15 +160,8 @@ class SingleCategoryChartSettings(ChartSettings):
             "tickformat": None,
         }
 
-    def _get_legend_top_centre_config(self):
-        legend_config = {
-            "font": self._get_tick_font_config(),
-            "orientation": "h",
-            "y": 1.0,
-            "x": 0.5,
-            "xanchor": "center",
-            "yanchor": "bottom",
-        }
+    def _get_legend_config(self):
+        legend_config = self._get_horizontal_legend_config()
 
         if legend_title := self._chart_generation_payload.legend_title:
             legend_config["title"] = f"<b>{legend_title}</b>"
@@ -326,10 +321,10 @@ class SingleCategoryChartSettings(ChartSettings):
     def get_line_multi_coloured_chart_config(self):
         chart_config = self._get_base_chart_config()
 
-        return {**chart_config, **self._get_legend_top_centre_config()}
+        return {**chart_config, **self._get_legend_config()}
 
     def get_common_chart_config(self):
         chart_config = self._get_base_chart_config()
 
         chart_config["barmode"] = "group"
-        return {**chart_config, **self._get_legend_top_centre_config()}
+        return {**chart_config, **self._get_legend_config()}

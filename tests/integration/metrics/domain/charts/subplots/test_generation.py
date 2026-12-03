@@ -5,25 +5,16 @@ from decimal import Decimal
 
 import plotly.graph_objects
 
+from metrics.domain.charts.chart_settings.base import (
+    LEGEND_MAX_HEIGHT,
+    get_legend_y_position,
+)
+from metrics.domain.charts.chart_settings.subplot_chart_settings import (
+    SUBPLOT_LEGEND_Y_POSITION_WITH_X_AXIS_TITLE,
+    SUBPLOT_X_AXIS_TITLE_Y_POSITION,
+)
 from metrics.domain.charts.subplots.generation import generate_chart_figure
 from metrics.domain.models.subplot_plots import SubplotChartGenerationPayload
-
-from metrics.domain.charts.chart_settings.subplot_chart_settings import (
-    DEFAULT_CHART_BASE_Y,
-    DEFAULT_CHART_MULTIPLIER,
-    THIRD_CHART_WIDTH,
-    THIRD_CHART_BASE_Y,
-    THIRD_CHART_MULTIPLIER,
-    NARROW_CHART_WIDTH,
-    NARROW_CHART_BASE_Y,
-    NARROW_CHART_MULTIPLIER,
-    HALF_CHART_WIDTH,
-    HALF_CHART_BASE_Y,
-    HALF_CHART_MULTIPLIER,
-    WIDE_CHART_WIDTH,
-    WIDE_CHART_BASE_Y,
-    WIDE_CHART_MULTIPLIER,
-)
 
 
 class TestSubplotGeneration:
@@ -75,6 +66,8 @@ class TestSubplotGeneration:
 
         x_axis_annotation = figure.layout.annotations[0]
         assert x_axis_annotation.text == valid_payload.x_axis_title
+        assert x_axis_annotation.y == SUBPLOT_X_AXIS_TITLE_Y_POSITION
+        assert x_axis_annotation.yanchor == "top"
 
         target_threshold_annotation = figure.layout.annotations[1]
         assert target_threshold_annotation.text == valid_payload.target_threshold_label
@@ -166,37 +159,52 @@ class TestSubplotGeneration:
         assert expected_xaxis2_tickval in chart_image.layout.xaxis2.tickvals
 
     @pytest.mark.parametrize(
-        "chart_width, y_base, y_multiplier",
-        (
-            (THIRD_CHART_WIDTH, THIRD_CHART_BASE_Y, THIRD_CHART_MULTIPLIER),
-            (NARROW_CHART_WIDTH, NARROW_CHART_BASE_Y, NARROW_CHART_MULTIPLIER),
-            (HALF_CHART_WIDTH, HALF_CHART_BASE_Y, HALF_CHART_MULTIPLIER),
-            (WIDE_CHART_WIDTH, WIDE_CHART_BASE_Y, WIDE_CHART_MULTIPLIER),
-            (1101, DEFAULT_CHART_BASE_Y, DEFAULT_CHART_MULTIPLIER),
-        ),
+        "chart_width",
+        (400, 515, 650, 1100, 1101),
     )
-    def test_chart_renders_correct_legend_y_post_based_on_chart_width(
+    def test_chart_uses_the_same_legend_policy_for_every_requested_width(
         self,
         example_subplot_chart_generation_payload: list[dict[str, str | Decimal]],
         chart_width: int,
-        y_base: int,
-        y_multiplier: int,
     ):
         """
         Given a valid payload for a `Subplot Chart`
         When the `generate_chart_figure` method is called
         Then the plotly `Figure` object's legend position is correct
-            based on the chart width request.
+            without predicting its size from the chart width.
         """
         # Given
         valid_payload = self._setup_chart_plot_data(
             example_subplot_chart_generation_payload=example_subplot_chart_generation_payload,
         )
         valid_payload.chart_width = chart_width
+        valid_payload.target_threshold = None
 
         # When
         chart_image = generate_chart_figure(chart_generation_payload=valid_payload)
-        expected_y_position = -(y_base * y_multiplier)
 
         # Then
-        assert expected_y_position == chart_image.layout.legend.y
+        assert (
+            chart_image.layout.legend.y == SUBPLOT_LEGEND_Y_POSITION_WITH_X_AXIS_TITLE
+        )
+        assert chart_image.layout.legend.yanchor == "top"
+        assert chart_image.layout.legend.maxheight == LEGEND_MAX_HEIGHT
+        assert chart_image.layout.annotations[0].y == SUBPLOT_X_AXIS_TITLE_Y_POSITION
+        assert chart_image.layout.annotations[0].yanchor == "top"
+
+    def test_chart_moves_legend_up_when_x_axis_title_is_absent(
+        self,
+        example_subplot_chart_generation_payload: list[dict[str, str | Decimal]],
+    ):
+        valid_payload = self._setup_chart_plot_data(
+            example_subplot_chart_generation_payload=example_subplot_chart_generation_payload,
+        )
+        valid_payload.x_axis_title = ""
+        valid_payload.target_threshold = None
+
+        chart_image = generate_chart_figure(chart_generation_payload=valid_payload)
+
+        assert chart_image.layout.legend.y == get_legend_y_position(
+            has_x_axis_title=False
+        )
+        assert chart_image.layout.legend.maxheight == LEGEND_MAX_HEIGHT

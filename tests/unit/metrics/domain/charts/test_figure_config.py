@@ -1,12 +1,21 @@
+from metrics.domain.charts.chart_settings.base import (
+    LEGEND_MAX_HEIGHT,
+    get_legend_y_position,
+)
 from metrics.domain.charts.chart_settings.single_category import (
     COMPACT_X_AXIS_NTICKS,
     FULL_WIDTH_X_AXIS_NTICKS,
+    X_AXIS_TITLE_STANDOFF_PX,
+)
+from metrics.domain.charts.chart_settings.subplot_chart_settings import (
+    SUBPLOT_LEGEND_Y_POSITION_WITH_X_AXIS_TITLE,
+    SUBPLOT_X_AXIS_TITLE_Y_POSITION,
 )
 from metrics.domain.charts.figure_config import build_figure_config
 
 MINIMUM_EXPECTED_COMPACT_HEIGHT = 400
 EXPECTED_NINE_BAR_COMPACT_HEIGHT = 425
-EXPECTED_ROTATED_LEGEND_WITH_TITLE_Y_POSITION = -0.3
+EXPECTED_ROTATED_LEGEND_WITH_TITLE_Y_POSITION = -0.35
 EXPECTED_ROTATED_SUBPLOT_LEGEND_WITH_TITLE_Y_POSITION = -0.35
 
 
@@ -52,6 +61,7 @@ class TestBuildFigureConfig:
                     "title": {
                         "text": "Category",
                         "font": {"family": "Arial", "color": "#0b0c0c"},
+                        "standoff": X_AXIS_TITLE_STANDOFF_PX,
                     }
                 },
                 "yaxis": {"title": {"text": "Percentage"}},
@@ -75,6 +85,12 @@ class TestBuildFigureConfig:
         assert config["compact"]["data"] == config["full"]["data"]
         assert config["compact"]["data"][0]["orientation"] == "v"
         assert config["compact"]["layout"]["xaxis"]["title"]["text"] == ("Category")
+        assert config["full"]["layout"]["xaxis"]["title"]["standoff"] == (
+            X_AXIS_TITLE_STANDOFF_PX
+        )
+        assert config["compact"]["layout"]["xaxis"]["title"]["standoff"] == (
+            X_AXIS_TITLE_STANDOFF_PX
+        )
 
         rotated_trace = config["compact_rotated"]["data"][0]
         assert rotated_trace["x"] == list(range(7))
@@ -89,6 +105,7 @@ class TestBuildFigureConfig:
 
         rotated_layout = config["compact_rotated"]["layout"]
         assert rotated_layout["xaxis"]["title"]["text"] == "Percentage"
+        assert "standoff" not in rotated_layout["xaxis"]["title"]
         assert "title" not in rotated_layout["yaxis"]
         assert rotated_layout["yaxis"]["tickmode"] == "array"
         assert rotated_layout["yaxis"]["tickvals"] == [
@@ -177,8 +194,53 @@ class TestBuildFigureConfig:
         config = build_figure_config(figure=figure)
 
         for mode in ("full", "compact", "compact_rotated"):
-            assert "legend" not in config[mode]["layout"]
+            assert config[mode]["layout"]["legend"] == {
+                **figure["layout"]["legend"],
+                "yref": "paper",
+                "y": -0.2,
+                "yanchor": "top",
+                "maxheight": LEGEND_MAX_HEIGHT,
+            }
         assert "traceorder" not in figure["layout"]["legend"]
+
+    def test_applies_simple_legend_position_to_all_responsive_modes(self):
+        for has_x_axis_title in (False, True):
+            figure = self._build_bar_figure(stacked=False)
+            if has_x_axis_title:
+                figure["layout"]["xaxis"]["title"] = {"text": "Date"}
+
+            config = build_figure_config(figure=figure)
+
+            for mode in ("full", "compact", "compact_rotated"):
+                legend = config[mode]["layout"]["legend"]
+                assert legend["y"] == get_legend_y_position(
+                    has_x_axis_title=has_x_axis_title
+                )
+                assert legend["yref"] == "paper"
+                assert legend["yanchor"] == "top"
+                assert legend["maxheight"] == LEGEND_MAX_HEIGHT
+
+    def test_treats_below_plot_subplot_annotation_as_an_x_axis_title(self):
+        figure = self._build_bar_figure(stacked=False)
+        figure["layout"]["annotations"] = [
+            {
+                "text": "Date",
+                "x": 0.5,
+                "y": -0.2,
+                "xref": "paper",
+                "yref": "paper",
+                "xanchor": "center",
+                "yanchor": "bottom",
+                "showarrow": False,
+            }
+        ]
+
+        config = build_figure_config(figure=figure)
+
+        for mode in ("full", "compact", "compact_rotated"):
+            assert config[mode]["layout"]["legend"]["y"] == (
+                get_legend_y_position(has_x_axis_title=True)
+            )
 
     def test_uses_bottom_legend_with_normal_order_for_rotated_stacked_bar_chart(self):
         figure = self._build_bar_figure(stacked=True)
@@ -187,12 +249,14 @@ class TestBuildFigureConfig:
 
         assert config["compact_rotated"]["layout"]["legend"] == {
             **figure["layout"]["legend"],
+            "yref": "paper",
             "y": -0.2,
             "yanchor": "top",
+            "maxheight": LEGEND_MAX_HEIGHT,
             "traceorder": "normal",
         }
-        assert "legend" not in config["full"]["layout"]
-        assert "legend" not in config["compact"]["layout"]
+        assert config["full"]["layout"]["legend"]["maxheight"] == (LEGEND_MAX_HEIGHT)
+        assert config["compact"]["layout"]["legend"]["maxheight"] == (LEGEND_MAX_HEIGHT)
         assert "traceorder" not in figure["layout"]["legend"]
 
     def test_leaves_legend_order_unset_for_non_rotated_non_stacked_bar_chart(self):
@@ -201,7 +265,11 @@ class TestBuildFigureConfig:
         config = build_figure_config(figure=figure)
 
         for mode in ("full", "compact", "compact_rotated"):
-            assert "legend" not in config[mode]["layout"]
+            assert config[mode]["layout"]["legend"]["y"] == (
+                get_legend_y_position(has_x_axis_title=False)
+            )
+            assert config[mode]["layout"]["legend"]["maxheight"] == (LEGEND_MAX_HEIGHT)
+            assert "traceorder" not in config[mode]["layout"]["legend"]
         assert "traceorder" not in figure["layout"]["legend"]
 
     def test_uses_bottom_legend_without_setting_order_for_rotated_non_stacked_chart(
@@ -213,8 +281,10 @@ class TestBuildFigureConfig:
 
         assert config["compact_rotated"]["layout"]["legend"] == {
             **figure["layout"]["legend"],
+            "yref": "paper",
             "y": -0.2,
             "yanchor": "top",
+            "maxheight": LEGEND_MAX_HEIGHT,
         }
         assert "traceorder" not in config["compact_rotated"]["layout"]["legend"]
         assert "traceorder" not in figure["layout"]["legend"]
@@ -236,6 +306,7 @@ class TestBuildFigureConfig:
             figure={
                 "data": [{"type": "bar", "x": ["A"], "y": [10]}],
                 "layout": {
+                    "legend": {},
                     "xaxis": {"domain": [0, 0.4]},
                     "yaxis": {"title": {"text": "Percentage"}},
                     "xaxis2": {"domain": [0.6, 1]},
@@ -271,15 +342,16 @@ class TestBuildFigureConfig:
                     for index, category in enumerate(categories)
                 ],
                 "layout": {
+                    "legend": {},
                     "annotations": [
                         {
                             "text": "Vaccination type",
                             "x": 0.5,
-                            "y": -0.4,
+                            "y": SUBPLOT_X_AXIS_TITLE_Y_POSITION,
                             "xref": "paper",
                             "yref": "paper",
                             "xanchor": "center",
-                            "yanchor": "bottom",
+                            "yanchor": "top",
                             "showarrow": False,
                             "font": {"family": "Arial"},
                         }
@@ -305,6 +377,19 @@ class TestBuildFigureConfig:
         rotated_config = config["compact_rotated"]
         rotated_layout = rotated_config["layout"]
 
+        assert config["full"]["layout"]["annotations"][0]["y"] == (
+            SUBPLOT_X_AXIS_TITLE_Y_POSITION
+        )
+        assert config["full"]["layout"]["annotations"][0]["yanchor"] == "top"
+        assert config["full"]["layout"]["legend"]["y"] == (
+            SUBPLOT_LEGEND_Y_POSITION_WITH_X_AXIS_TITLE
+        )
+        assert config["compact"]["layout"]["legend"]["y"] == (
+            SUBPLOT_LEGEND_Y_POSITION_WITH_X_AXIS_TITLE
+        )
+        assert rotated_layout["legend"]["y"] == get_legend_y_position(
+            has_x_axis_title=False
+        )
         assert rotated_layout["yaxis"]["ticktext"] == [first_subplot_title]
         assert rotated_layout["yaxis2"]["ticktext"] == [second_subplot_title]
         assert rotated_layout["yaxis"]["tickvals"] == [1]
@@ -360,7 +445,6 @@ class TestBuildFigureConfig:
         )
 
         assert config["compact_rotated"]["layout"] == {
-            "legend": {"y": -0.25, "yanchor": "top"},
             "margin": {"l": 104, "r": 24, "b": 128, "t": 48},
             "height": MINIMUM_EXPECTED_COMPACT_HEIGHT,
         }

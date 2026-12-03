@@ -98,11 +98,9 @@ def generate_chart_figure(
             tickvals=[math.ceil(len(plot_data.subplot_data) / 2) - 1],
         )
 
-    [figure, plot_labels] = format_legend_names(figure)
+    figure, _ = format_legend_names(figure)
 
-    figure.update_layout(
-        **settings.get_subplot_chart_config(number_of_legend_items=len(plot_labels))
-    )
+    figure.update_layout(**settings.get_subplot_chart_config())
     figure.update_yaxes(**settings.get_subplot_yaxis_config())
     figure.update_xaxes(**settings.get_subplot_xaxis_config())
 

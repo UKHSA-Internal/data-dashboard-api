@@ -5,10 +5,15 @@ from _pytest.logging import LogCaptureFixture
 import pytest
 
 from metrics.domain.charts import colour_scheme
-from metrics.domain.charts.chart_settings.base import ChartSettings
+from metrics.domain.charts.chart_settings.base import (
+    LEGEND_MAX_HEIGHT,
+    ChartSettings,
+    get_legend_y_position,
+)
 from metrics.domain.charts.chart_settings.single_category import (
     COMPACT_X_AXIS_NTICKS,
     FULL_WIDTH_X_AXIS_NTICKS,
+    X_AXIS_TITLE_STANDOFF_PX,
     SingleCategoryChartSettings,
 )
 from metrics.domain.models import PlotGenerationData, ChartGenerationPayload
@@ -95,6 +100,7 @@ class TestSingleCategoryChartSettings:
             "title": {
                 "font": chart_settings._get_tick_font_config(),
                 "text": chart_settings._chart_generation_payload.x_axis_title,
+                "standoff": X_AXIS_TITLE_STANDOFF_PX,
             },
         }
         expected_x_axis_config = {
@@ -150,6 +156,7 @@ class TestSingleCategoryChartSettings:
             "title": {
                 "font": chart_settings._get_tick_font_config(),
                 "text": chart_settings._chart_generation_payload.x_axis_title,
+                "standoff": X_AXIS_TITLE_STANDOFF_PX,
             },
         }
         assert x_axis_config == expected_x_axis_config
@@ -674,43 +681,55 @@ class TestSingleCategoryChartSettings:
 
         assert line_single_simplified_chart_config == expected_chart_config
 
-    def test_get_legend_top_centre_config(
-        self, fake_chart_settings: SingleCategoryChartSettings
-    ):
+    def test_get_legend_config(self, fake_chart_settings: SingleCategoryChartSettings):
         """
         Given an instance of `SingleCategoryChartSettings`
-        When `_get_legend_top_centre_config()` is called
+        When `_get_legend_config()` is called
         Then the correct configuration for the legend is returned as a dict
         """
         # Given
         chart_settings = fake_chart_settings
 
         # When
-        legend_top_centre_config = chart_settings._get_legend_top_centre_config()
+        legend_config = chart_settings._get_legend_config()
 
         # Then
-        expected_legend_top_centre_config = {
+        expected_legend_config = {
             "legend": {
                 "font": {
                     "color": colour_scheme.RGBAColours.DARK_BLUE_GREY.stringified,
                     "family": "Arial",
                 },
                 "orientation": "h",
-                "y": 1.0,
+                "yref": "paper",
+                "y": get_legend_y_position(has_x_axis_title=True),
                 "x": 0.5,
                 "xanchor": "center",
-                "yanchor": "bottom",
+                "yanchor": "top",
+                "maxheight": LEGEND_MAX_HEIGHT,
             },
         }
-        assert legend_top_centre_config == expected_legend_top_centre_config
+        assert legend_config == expected_legend_config
 
-    def test_get_legend_top_centre_config_includes_legend_title_when_provided(
+    def test_get_legend_config_without_x_axis_title(
+        self, fake_chart_settings: SingleCategoryChartSettings
+    ):
+        fake_chart_settings._chart_generation_payload.x_axis_title = ""
+
+        legend_config = fake_chart_settings._get_legend_config()
+
+        assert legend_config["legend"]["y"] == get_legend_y_position(
+            has_x_axis_title=False
+        )
+        assert legend_config["legend"]["maxheight"] == LEGEND_MAX_HEIGHT
+
+    def test_get_legend_config_includes_legend_title_when_provided(
         self, fake_chart_settings: ChartSettings
     ):
         """
         Given an instance of `SingleCategoryChartSettings`
             which includes a legend title
-        When `_get_legend_top_centre_config()` is called
+        When `_get_legend_config()` is called
         Then the correct configuration for the legend is returned as a dict
         """
         # Given
@@ -719,10 +738,10 @@ class TestSingleCategoryChartSettings:
         chart_settings._chart_generation_payload.legend_title = legend_title
 
         # When
-        legend_top_centre_config = chart_settings._get_legend_top_centre_config()
+        legend_config = chart_settings._get_legend_config()
 
         # Then
-        expected_legend_top_centre_config = {
+        expected_legend_config = {
             "legend": {
                 "title": f"<b>{legend_title}</b>",
                 "font": {
@@ -730,13 +749,15 @@ class TestSingleCategoryChartSettings:
                     "family": "Arial",
                 },
                 "orientation": "h",
-                "y": 1.0,
+                "yref": "paper",
+                "y": get_legend_y_position(has_x_axis_title=True),
                 "x": 0.5,
                 "xanchor": "center",
-                "yanchor": "bottom",
+                "yanchor": "top",
+                "maxheight": LEGEND_MAX_HEIGHT,
             },
         }
-        assert legend_top_centre_config == expected_legend_top_centre_config
+        assert legend_config == expected_legend_config
 
     def test_get_line_multi_coloured_chart_config(
         self,
@@ -758,7 +779,7 @@ class TestSingleCategoryChartSettings:
         # Then
         expected_line_multi_coloured_chart_config = {
             **chart_settings._get_base_chart_config(),
-            **chart_settings._get_legend_top_centre_config(),
+            **chart_settings._get_legend_config(),
             "showlegend": True,
         }
 
@@ -785,7 +806,7 @@ class TestSingleCategoryChartSettings:
         # Then
         expected_common_chart_config = {
             **chart_settings._get_base_chart_config(),
-            **chart_settings._get_legend_top_centre_config(),
+            **chart_settings._get_legend_config(),
             "barmode": "group",
         }
 
