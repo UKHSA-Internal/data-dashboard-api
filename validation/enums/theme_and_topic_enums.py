@@ -14,6 +14,7 @@ class _InfectiousDiseaseChildTheme(Enum):
     CHILDHOOD_ILLNESS = "childhood_illness"
     INVASIVE_BACTERIAL_INFECTIONS = "invasive_bacterial_infections"
     VECTOR_BORNE = "vector_borne"
+    PATHOGEN_GENOMICS = "pathogen_genomics"
 
 
 class _ExtremeEventChildTheme(Enum):
@@ -149,6 +150,10 @@ class _AntimicrobialsTopic(Enum):
     ANTIBIOTICS = "antibiotics"
 
 
+class _PathogenGenomicsTopic(Enum):
+    PATHOGENS = "pathogens"
+
+
 class ParentTheme(Enum):
     INFECTIOUS_DISEASE = "infectious_disease"
     EXTREME_EVENT = "extreme_event"
@@ -186,3 +191,4 @@ class Topic(BaseEnum):
     CHEMICAL_EXPOSURE = _ChemicalExposureTopic
     SEASONAL_ENVIRONMENTAL = _SeasonalEnvironmentalTopic
     CHILDHOOD_VACCINES = _ChildhoodVaccinesTopic
+    PATHOGEN_GENOMICS = _PathogenGenomicsTopic

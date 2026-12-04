@@ -189,6 +189,7 @@ class DataSourceFileType(Enum):
     prevention = "prevention"
     coverage = "coverage"
     consumption = "consumption"
+    sequencing = "sequencing"
 
     @property
     def is_headline(self) -> bool:
