@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import plotly.graph_objects as go
 
 from metrics.domain.charts.chart_settings.dual_category import DualCategoryChartSettings
@@ -7,7 +9,7 @@ from metrics.domain.charts.utils import (
 from metrics.domain.models.plots import ChartGenerationPayload
 
 BUTTERFLY_LIMIT = 2
-
+BUTTERFLY_TOOLTIP_FORMATTING = '0.01'
 
 def generate_butterfly(
     *,
@@ -42,6 +44,7 @@ def generate_butterfly(
     for column, key in enumerate(keys):
         original = grouped[key]["x_axis_values"]
         x_values = [-x for x in original] if column < 1 else original
+        formatted_custom_data = [format_number(decimal) for decimal in original]
         figure.add_trace(
             go.Bar(
                 x=x_values,
@@ -49,7 +52,7 @@ def generate_butterfly(
                 orientation="h",
                 name=grouped[key]["label"],
                 marker_color=grouped[key]["colour"],
-                customdata=original,
+                customdata=formatted_custom_data,
             )
         )
         values.extend([grouped[key]["x_axis_values"]])
@@ -58,3 +61,10 @@ def generate_butterfly(
     figure.update_layout(**layout_args)
 
     return figure
+
+def format_number(val):
+    if isinstance(val, Decimal):
+        return val.quantize(Decimal(BUTTERFLY_TOOLTIP_FORMATTING))
+    if isinstance(val, float):
+        return round(val, 2)
+    return val
