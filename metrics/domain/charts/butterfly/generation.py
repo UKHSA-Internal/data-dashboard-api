@@ -9,7 +9,8 @@ from metrics.domain.charts.utils import (
 from metrics.domain.models.plots import ChartGenerationPayload
 
 BUTTERFLY_LIMIT = 2
-BUTTERFLY_TOOLTIP_FORMATTING = '0.01'
+BUTTERFLY_TOOLTIP_FORMATTING = "0.01"
+
 
 def generate_butterfly(
     *,
@@ -61,6 +62,7 @@ def generate_butterfly(
     figure.update_layout(**layout_args)
 
     return figure
+
 
 def format_number(val):
     if isinstance(val, Decimal):

@@ -150,10 +150,17 @@ class TestGenerateButterfly:
             ),
             pytest.param(
                 [0, 1, 2, 3, 4, 5],
-                [Decimal(0.0), Decimal(0.20002), Decimal(1.20004), Decimal(2.40006), Decimal(3.60008), Decimal(4.80009)],
+                [
+                    Decimal(0.0),
+                    Decimal(0.20002),
+                    Decimal(1.20004),
+                    Decimal(2.40006),
+                    Decimal(3.60008),
+                    Decimal(4.80009),
+                ],
                 [0, 1, 2, 3, 4, 5],
-                id="decimal_formatting"
-            )
+                id="decimal_formatting",
+            ),
         ],
     )
     def test_generated_tickmarks(
@@ -184,8 +191,8 @@ class TestGenerateButterfly:
         tickvals = list(figure.layout["xaxis"]["tickvals"])
         ticktext = list(figure.layout["xaxis"]["ticktext"])
 
-        custom_data_1 = figure['data'][0]['customdata']
-        custom_data_2 = figure['data'][1]['customdata']
+        custom_data_1 = figure["data"][0]["customdata"]
+        custom_data_2 = figure["data"][1]["customdata"]
 
         expected_full_range_tick_vals = self.mirror_array(expected_tick_vals)
         expected_full_range_tick_text = self.format_axis_labels(
@@ -199,7 +206,7 @@ class TestGenerateButterfly:
 
     @staticmethod
     def has_max_two_dp_str(numbers):
-        return all(len(str(n).partition('.')[2]) <= 2 for n in numbers)
+        return all(len(str(n).partition(".")[2]) <= 2 for n in numbers)
 
     @staticmethod
     def generate_plots(
