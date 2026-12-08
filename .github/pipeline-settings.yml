@@ -1,6 +1,6 @@
 # Settings for the shared standard pipeline from UKHSA-Internal/devops-pipeline.
 # Consumed by .github/workflows/devops-pipeline-standard.yml.
-version: "1.1"
+version: "1.2"
 
 service:
   name: data-dashboard-api
@@ -59,6 +59,10 @@ service:
       command: >-
         . ./uhd.sh && uhd tests coverage-report &&
         uhd venv activate && coverage xml -o test-results/coverage.xml
+
+# Matches the arm64 images the legacy pipeline ships.
+build:
+  platform: linux/arm64
 
 environments:
   - name: dev
