@@ -1,7 +1,10 @@
+from django.contrib import messages as django_messages
 from django.urls import path, reverse
 from django.utils.functional import cached_property
+from django.utils.html import format_html, format_html_join
 from wagtail import hooks
-from wagtail.admin.views.generic import IndexView
+from wagtail.admin import messages as wagtail_messages
+from wagtail.admin.views.generic import CreateView, IndexView
 from wagtail.admin.viewsets.model import (
     ModelPermissionPolicy,
     ModelViewSet,
@@ -27,6 +30,46 @@ class NoEditPermissionPolicy(ModelPermissionPolicy):
         return super().user_has_permission_for_instance(user, action, instance)
 
 
+class PermissionSetCreateView(CreateView):
+    def form_invalid(self, form):
+        """Display all permission set validation errors in the summary."""
+        if (
+            not self.expects_json_response
+            and self.produced_error_message is not None
+            and form.errors
+        ):
+            errors = (
+                (
+                    (
+                        f"{form[field_name].label}: {error}"
+                        if field_name in form.fields
+                        else str(error)
+                    ),
+                )
+                for field_name, field_errors in form.errors.items()
+                for error in field_errors
+            )
+
+            detail = format_html(
+                '<ul class="errorlist" style="padding-bottom: 12px;">{}</ul>',
+                format_html_join("\n", "<li>{}</li>", errors),
+            )
+
+            django_messages.error(
+                self.request,
+                wagtail_messages.render(
+                    self.produced_error_message,
+                    buttons=None,
+                    detail=detail,
+                ),
+            )
+
+            # Prevent Wagtail from displaying a second error banner.
+            self.produced_error_message = None
+
+        return super().form_invalid(form)
+
+
 class PermissionSetViewSet(ModelViewSet):
     model = PermissionSet
     menu_label = "Permission Sets"
@@ -34,6 +77,7 @@ class PermissionSetViewSet(ModelViewSet):
     permission_policy = NoEditPermissionPolicy(PermissionSet)
     inspect_view_enabled = True
     inspect_view_fields = ["permission_set_details"]
+    add_view_class = PermissionSetCreateView
 
 
 class UserIndexView(IndexView):

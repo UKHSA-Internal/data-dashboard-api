@@ -1,10 +1,13 @@
 from unittest.mock import MagicMock, patch
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.utils.safestring import SafeData
+from django import forms
+from html import unescape
 
 from cms.auth_content.models.permission_sets import PermissionSet
 from cms.auth_content.wagtail_hooks import (
     NoEditPermissionPolicy,
+    PermissionSetCreateView,
     PermissionSetViewSet,
     AuthGroup,
     UserIndexView,
@@ -112,3 +115,79 @@ class TestPermissionSetViewSet(TestCase):
         self.assertFalse(
             self.viewset.permission_policy.user_has_permission(user, "change")
         )
+
+    def test_add_view_uses_permission_set_create_view(self):
+        # Ensure permission set creation uses our custom validation summary.
+        self.assertIs(self.viewset.add_view_class, PermissionSetCreateView)
+
+
+class TestPermissionSetCreateView(TestCase):
+    def test_error_summary_includes_required_fields_and_duplicate_name(self):
+        # Use a small form to test how errors are displayed without
+        # involving permission set model validation or database queries.
+        class TestForm(forms.Form):
+            topic = forms.CharField(label="Topic")
+            metric = forms.CharField(label="Metric")
+
+        for duplicate_name in (False, True):
+            with self.subTest(duplicate_name=duplicate_name):
+                # Both scenarios contain missing required fields.
+                form = TestForm(data={})
+                self.assertFalse(form.is_valid())
+
+                # Simulate the additional non-field error when the
+                # permission set display name already exists.
+                if duplicate_name:
+                    form.add_error(
+                        None,
+                        'A permission set with the name "test1" already exists.',
+                    )
+
+                view = PermissionSetCreateView()
+                view.request = RequestFactory().post(
+                    "/cms-admin/permissionset/new/",
+                    HTTP_ACCEPT="text/html",
+                )
+                view.produced_error_message = (
+                    "The permission set could not be created due to errors."
+                )
+
+                # Mock notification delivery and the parent response
+                # so we can inspect the summary without rendering the CMS.
+                with (
+                    patch(
+                        "wagtail.admin.views.generic.models.CreateView.form_invalid"
+                    ) as parent_invalid,
+                    patch(
+                        "cms.auth_content.wagtail_hooks.django_messages.error"
+                    ) as add_error,
+                    patch(
+                        "cms.auth_content.wagtail_hooks.wagtail_messages.render",
+                        return_value="Rendered error summary",
+                    ) as render_message,
+                ):
+                    response = view.form_invalid(form)
+
+                # Required fields must appear in both scenarios.
+                detail = unescape(str(render_message.call_args.kwargs["detail"]))
+                self.assertIn("Topic: This field is required.", detail)
+                self.assertIn("Metric: This field is required.", detail)
+
+                # Duplicate-name errors must appear when applicable.
+                self.assertEqual(
+                    'A permission set with the name "test1" already exists.' in detail,
+                    duplicate_name,
+                )
+
+                # The error list should retain the spacing before the button.
+                self.assertIn("padding-bottom: 12px", detail)
+
+                # Only one custom notification should be sent.
+                add_error.assert_called_once_with(
+                    view.request, "Rendered error summary"
+                )
+
+                # Clear the message so Wagtail does not add a second banner.
+                self.assertIsNone(view.produced_error_message)
+                parent_invalid.assert_called_once_with(form)
+                self.assertIs(response, parent_invalid.return_value)
