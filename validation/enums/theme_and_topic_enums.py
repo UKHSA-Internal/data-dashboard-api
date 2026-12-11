@@ -94,6 +94,8 @@ class _ChildhoodVaccinesTopic(Enum):
     MEN_B_BOOSTER = "MenB-booster"
     PNEUMOCOCCAL = "pneumococcal"
     ROTAVIRUS = "rotavirus"
+    VARICELLA = "varicella"
+    SIX_IN_ONE_DOSE_TWO = "6-in-1-dose2"
 
 
 class _VectorBorneTopic(Enum):
