@@ -2,6 +2,10 @@ from dataclasses import dataclass
 
 from rest_framework import serializers
 
+from metrics.domain.chart_axis_groups import (
+    X_DOMINANT_CHARTS,
+    Y_DOMINANT_CHARTS,
+)
 from metrics.domain.common.utils import (
     DEFAULT_X_AXIS,
     DEFAULT_Y_AXIS,
@@ -12,14 +16,7 @@ from metrics.domain.common.utils import (
 )
 from metrics.domain.tables.dual_category import build_dual_category_plot_params
 
-VALID_BUTTERFLY_SEGEMENT_COUNT = 2
-X_DOMINANT_CHARTS = [
-    ChartTypes.stacked_bar.value,
-]
-
-Y_DOMINANT_CHARTS = [
-    ChartTypes.butterfly.value,
-]
+VALID_BUTTERFLY_SEGMENT_COUNT = 2
 
 
 def _validate_axes_for_chart_type(
@@ -96,7 +93,7 @@ def validate_dual_category_fields(attrs: dict) -> dict:
 
     if is_butterfly_chart:
         segments = attrs["segments"]
-        if len(segments) != VALID_BUTTERFLY_SEGEMENT_COUNT:
+        if len(segments) != VALID_BUTTERFLY_SEGMENT_COUNT:
             raise serializers.ValidationError(
                 {"segments": "Exactly 2 segments required for Butterfly chart."}
             )
