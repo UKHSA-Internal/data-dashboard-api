@@ -140,4 +140,18 @@ INVALID_PARAMETERS = [
         "mpox_headline_countTotal",
         "cases",
     ),  # Invalid child theme
+    (
+        "infectious_disease",
+        "respiratory",
+        "pathogens",
+        "pathogens_sequencing_recordsByMonth",
+        "sequencing",
+    ),  # Invalid child theme
+    (
+        "infectious_disease",
+        "pathogen_genomics",
+        "pathogens",
+        "pathogens_sequencing_recordsByMonth",
+        "cases",
+    ),  # Invalid metric group
 ]
