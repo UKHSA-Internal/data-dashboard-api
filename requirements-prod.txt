@@ -49,7 +49,6 @@ msgpack==1.2.4
 mypy-extensions==1.2.0
 nodeenv==1.12.0
 openpyxl==3.1.5
-#orjson==3.13.0
 packageurl-python==0.17.6
 packaging==26.3
 pathspec==1.1.1
