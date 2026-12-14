@@ -223,4 +223,25 @@ VALID_PARAMETERS = [
         "pathogens_sequencing_recordsByMonth",
         "sequencing",
     ),
+    (
+        "immunisation",
+        "childhood-vaccines",
+        "varicella",
+        "varicella_coverage_coverageByYear",
+        "coverage",
+    ),
+    (
+        "immunisation",
+        "childhood-vaccines",
+        "varicella",
+        "varicella_coverage_coverageByYear",
+        "coverage",
+    ),
+    (
+        "immunisation",
+        "childhood-vaccines",
+        "6-in-1-dose2",
+        "6-in-1-dose2_coverage_coverageByYear",
+        "coverage",
+    ),
 ]
