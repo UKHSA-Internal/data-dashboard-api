@@ -204,17 +204,17 @@ class TestBuildFigureConfig:
         assert "traceorder" not in figure["layout"]["legend"]
 
     def test_applies_simple_legend_position_to_all_responsive_modes(self):
-        for has_x_axis_title in (False, True):
+        for x_axis_title in (None, {"text": "Date"}, "Date"):
             figure = self._build_bar_figure(stacked=False)
-            if has_x_axis_title:
-                figure["layout"]["xaxis"]["title"] = {"text": "Date"}
+            if x_axis_title:
+                figure["layout"]["xaxis"]["title"] = x_axis_title
 
             config = build_figure_config(figure=figure)
 
             for mode in ("full", "compact", "compact_rotated"):
                 legend = config[mode]["layout"]["legend"]
                 assert legend["y"] == get_legend_y_position(
-                    has_x_axis_title=has_x_axis_title
+                    has_x_axis_title=bool(x_axis_title)
                 )
                 assert legend["yref"] == "paper"
                 assert legend["yanchor"] == "top"
