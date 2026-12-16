@@ -33,9 +33,15 @@ def _gather_test_data_source_file_paths() -> list[Path]:
             if not clean_line or clean_line.startswith("#"):
                 continue
 
+            # Handle ~
             raw_path = Path(clean_line).expanduser()
 
-            target_dir = raw_path if raw_path.is_absolute()  else base_dir / raw_path
+            # Resolve "../"
+            target_dir = (
+                raw_path.resolve()
+                if raw_path.is_absolute()
+                else (base_dir / raw_path).resolve()
+            )
             directories.append(target_dir)
 
     json_files = []
@@ -44,14 +50,6 @@ def _gather_test_data_source_file_paths() -> list[Path]:
         dir_path = Path(directory)
         if dir_path.is_dir():
             json_files.extend(dir_path.glob("*.json"))
-
-    # path_to_test_source_data = f"{ROOT_LEVEL_BASE_DIR}/source_data"
-    # source_file_names = next(os.walk(path_to_test_source_data))[2]
-    # return [
-    #     Path(f"{path_to_test_source_data}/{source_file_name}")
-    #     for source_file_name in source_file_names
-    #     if source_file_name.endswith(".json")
-    # ]
 
     return json_files
 
