@@ -1,1 +1,10 @@
-../data-dashboard-api/mat_source_data_dual_category
+# Add directories here
+
+# Within the directory (existing source data)
+## 'source_data'
+
+# Relative to home directory
+## '~/my_source_data/measles'
+
+# Relative to this directory
+## '../my_data_directory/lead'
