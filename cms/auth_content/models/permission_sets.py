@@ -88,6 +88,16 @@ class PermissionSetForm(WagtailAdminPageForm):
     class Media:
         js = ["js/permission_set.js"]
 
+    def clean(self):
+        """Summarise missing required fields for the CMS error message."""
+        cleaned_data = super().clean()
+
+        if any(self.has_error(field, code="required") for field in PERMISSION_FIELDS):
+            required_fields_message = "Please complete the required permission fields."
+            raise ValidationError(required_fields_message)
+
+        return cleaned_data
+
 
 class PermissionSet(models.Model):
     name = models.CharField(
