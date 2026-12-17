@@ -251,3 +251,5 @@ fabric.properties
 # Static files collected by the Django app
 metrics/static/
 metrics/media/
+
+.source_data

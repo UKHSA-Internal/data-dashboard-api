@@ -18,15 +18,59 @@ NOTE: This contains the functionality used to seed the database with the truncat
 
 logger = logging.getLogger(__name__)
 
+default_content = """# Add directories here
+
+# Within the directory (existing source data)
+## 'source_data'
+
+# Relative to home directory
+## '~/my_source_data/measles'
+
+# Relative to this directory
+## '../my_data_directory/lead'
+"""
+
+target_file = ".source_data"
 
 def _gather_test_data_source_file_paths() -> list[Path]:
-    path_to_test_source_data = f"{ROOT_LEVEL_BASE_DIR}/source_data"
-    source_file_names = next(os.walk(path_to_test_source_data))[2]
-    return [
-        Path(f"{path_to_test_source_data}/{source_file_name}")
-        for source_file_name in source_file_names
-        if source_file_name.endswith(".json")
-    ]
+
+    base_dir = Path(ROOT_LEVEL_BASE_DIR)
+    config_file = base_dir / target_file
+
+    if (not config_file.exists()):
+        config_file.parent.mkdir(parents=True, exist_ok=True)
+        config_file.write_text(default_content, encoding="utf-8")
+        print(f"Created default file: {config_file}")
+
+    # Default to the existing source data
+    # incase .source_data is empty
+    directories = [f"{ROOT_LEVEL_BASE_DIR}/source_data"]
+
+    if config_file.is_file():
+        for line in config_file.read_text(encoding="utf-8").splitlines():
+            clean_line = line.strip()
+            if not clean_line or clean_line.startswith("#"):
+                continue
+
+            # Handle ~
+            raw_path = Path(clean_line).expanduser()
+
+            # Resolve "../"
+            target_dir = (
+                raw_path.resolve()
+                if raw_path.is_absolute()
+                else (base_dir / raw_path).resolve()
+            )
+            directories.append(target_dir)
+
+    json_files = []
+    for directory in dict.fromkeys(directories):
+        print(f"Truncating {directory}")
+        dir_path = Path(directory)
+        if dir_path.is_dir():
+            json_files.extend(dir_path.glob("*.json"))
+
+    return json_files
 
 
 def collect_all_metric_model_managers() -> tuple[models.Manager, ...]:
