@@ -23,6 +23,7 @@ from common.auth.permissions import (
 from common.metrics_interface.interface import MetricsAPIInterface
 from common.virtual_clock import get_embargo_time
 from metrics.data.models import RBACPermission
+from metrics.data.models.core_models import Topic
 
 ALLOWABLE_METRIC_VALUE_RANGE_TYPE = tuple[str | float | int, str | float | int]
 AUTH_ENABLED = str(os.environ.get("AUTH_ENABLED", "")).lower() in {"true", "1"}
@@ -502,14 +503,30 @@ class CoreTimeSeriesQuerySet(models.QuerySet):
         queryset = self._exclude_data_under_embargo(queryset=queryset)
 
         # return only geographies associated with public data if is_public is True, otherwise return all geographies
+        # if is_public:
+        #     queryset = queryset.filter(is_public=True)
+        #     queryset = self._exclude_data_under_embargo(queryset=queryset)
+        # elif theme and sub_theme:
+        #     queryset = queryset.filter(
+        #         metric__topic__sub_theme__name=sub_theme,
+        #         metric__topic__sub_theme__theme__name=theme,
+        #     )
+
+        if theme and sub_theme and not is_public:
+            topic_ids = Topic.objects.filter(
+                name=topic,
+                sub_theme__name=sub_theme,
+                sub_theme__theme__name=theme,
+            ).values("id")
+            queryset = self.filter(metric__topic_id__in=topic_ids)
+        else:
+            queryset = self.filter(metric__topic__name=topic)
+
+        queryset = self._exclude_data_under_embargo(queryset=queryset)
+
         if is_public:
             queryset = queryset.filter(is_public=True)
-            queryset = self._exclude_data_under_embargo(queryset=queryset)
-        elif theme and sub_theme:
-            queryset = queryset.filter(
-                metric__topic__sub_theme__name=sub_theme,
-                metric__topic__sub_theme__theme__name=theme,
-            )
+
         return (
             queryset.values_list(
                 "geography__name",
@@ -834,6 +851,20 @@ class CoreTimeSeriesManager(models.Manager):
         )
 
 
+def _get_relevant_permission_sets(*, permission_sets, theme_id, sub_theme_id, topic_id):
+    return [
+        ps for ps in permission_sets
+        if isinstance(ps, dict)
+        and check_theme_sub_theme_topic_permissions(
+            permission_theme_id=normalize_permission_id(field_name="theme", permission_set=ps) or "",
+            permission_sub_theme_id=normalize_permission_id(field_name="sub_theme", permission_set=ps) or "",
+            permission_topic_id=normalize_permission_id(field_name="topic", permission_set=ps) or "",
+            theme_id=theme_id,
+            sub_theme_id=sub_theme_id,
+            topic_id=topic_id,
+        )
+    ]
+
 def filter_geographies_by_permission(
     *, request, data: list[dict], theme: str, sub_theme: str, topic: str
 ) -> list[dict]:
@@ -847,7 +878,6 @@ def filter_geographies_by_permission(
     permission_sets = request.user.permission_sets["permission_sets"]
     topic_manager = MetricsAPIInterface.get_topic_manager()
     geography_type_manager = MetricsAPIInterface.get_geography_type_manager()
-    geography_manager = MetricsAPIInterface.get_geography_manager()
     theme_manager = MetricsAPIInterface.get_theme_manager()
     sub_theme_manager = MetricsAPIInterface.get_sub_theme_manager()
 
@@ -861,23 +891,29 @@ def filter_geographies_by_permission(
     if (theme and theme_id is None) or (sub_theme and sub_theme_id is None):
         return []
 
+    topic_id_str = str(topic_id)
+    theme_id_str = str(theme_id) if theme_id else ""
+    sub_theme_id_str = str(sub_theme_id) if sub_theme_id else ""
+
+    relevant = _get_relevant_permission_sets(
+        permission_sets=permission_sets,
+        theme_id=theme_id_str,
+        sub_theme_id=sub_theme_id_str,
+        topic_id=topic_id_str,
+    )
+    if not relevant:
+        return []
     filtered_data = []
     for entry in data:
         geography_type_name = entry["geography_type"]
         geography_type_id = geography_type_manager.get_id_by_name(geography_type_name)
 
         allowed_geographies = [
-            geography
-            for geography in entry["geographies"]
+            g for g in entry["geographies"]
             if _is_geography_permitted(
-                geography_id=geography_manager.get_code_by_name(
-                    geography["name"], geography_type_name
-                ),
-                permission_sets=permission_sets,
+                geography_id=g["geography_code"],
+                relevant_permission_sets=relevant,
                 geography_type_id=geography_type_id,
-                theme_id=theme_id,
-                sub_theme_id=sub_theme_id,
-                topic_id=topic_id,
             )
         ]
 
@@ -888,72 +924,37 @@ def filter_geographies_by_permission(
 
 
 def _is_geography_permitted(
-    *,
-    geography_id: str | None,
-    permission_sets: list,
-    geography_type_id: int | None,
-    theme_id: str | None,
-    sub_theme_id: str | None,
-    topic_id: str | None,
-) -> bool:
+        *,
+        geography_id: str | None,
+        relevant_permission_sets: list,
+        geography_type_id: int | None,
+    ) -> bool:
+        if geography_type_id is None or geography_id is None:
+            return False
 
-    if geography_type_id is None or geography_id is None:
+        geography_type_id = str(geography_type_id)
+        geography_id = str(geography_id)
+
+        for permission_set in relevant_permission_sets:
+            permission_geography_type_id = normalize_permission_id(
+                field_name="geography_type", permission_set=permission_set
+            )
+            if permission_geography_type_id is None:
+                continue
+
+            permission_geography_id = (
+                normalize_permission_id(
+                    field_name="geography", permission_set=permission_set
+                )
+                or ""
+            )
+
+            if check_geography_permissions(
+                permission_geography_type=permission_geography_type_id,
+                permission_geography_id=permission_geography_id,
+                geography_type=geography_type_id,
+                geography_id=geography_id,
+            ):
+                return True
+
         return False
-
-    geography_type_id = str(geography_type_id)
-    geography_id = str(geography_id)
-    theme_id = str(theme_id) if theme_id else ""
-    sub_theme_id = str(sub_theme_id) if sub_theme_id else ""
-    topic_id = str(topic_id) if topic_id else ""
-
-    # Step 1: narrow down to the permission sets that apply to the given
-    # theme/sub_theme (and topic, if one is provided). Permission sets for any
-    # other theme/sub_theme can't grant access to this data, so they are
-    # ignored for the rest of the check.
-    relevant_permission_sets = [
-        permission_set
-        for permission_set in permission_sets
-        if isinstance(permission_set, dict)
-        and check_theme_sub_theme_topic_permissions(
-            permission_theme_id=normalize_permission_id(
-                field_name="theme", permission_set=permission_set
-            )
-            or "",
-            permission_sub_theme_id=normalize_permission_id(
-                field_name="sub_theme", permission_set=permission_set
-            )
-            or "",
-            permission_topic_id=normalize_permission_id(
-                field_name="topic", permission_set=permission_set
-            )
-            or "",
-            theme_id=theme_id,
-            sub_theme_id=sub_theme_id,
-            topic_id=topic_id,
-        )
-    ]
-
-    # Step 2: within only those in-scope permission_sets, check geography access.
-    for permission_set in relevant_permission_sets:
-        permission_geography_type_id = normalize_permission_id(
-            field_name="geography_type", permission_set=permission_set
-        )
-        if permission_geography_type_id is None:
-            continue
-
-        permission_geography_id = (
-            normalize_permission_id(
-                field_name="geography", permission_set=permission_set
-            )
-            or ""
-        )
-
-        if check_geography_permissions(
-            permission_geography_type=permission_geography_type_id,
-            permission_geography_id=permission_geography_id,
-            geography_type=geography_type_id,
-            geography_id=geography_id,
-        ):
-            return True
-
-    return False
