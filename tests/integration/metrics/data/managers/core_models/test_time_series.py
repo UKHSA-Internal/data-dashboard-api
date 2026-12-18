@@ -7,8 +7,10 @@ from django.utils import timezone
 
 from metrics.data.managers.core_models.time_series import (
     CoreTimeSeriesQuerySet,
+    _get_relevant_permission_sets,
     _is_geography_permitted,
     filter_geographies_by_permission,
+    _resolve_scope_ids,
 )
 from metrics.data.models.core_models import CoreTimeSeries
 from tests.factories.metrics.time_series import CoreTimeSeriesFactory
@@ -722,13 +724,22 @@ class TestFilterGeographiesByPermission:
         return [
             {
                 "geography_type": "Nation",
-                "geographies": [{"name": "England"}, {"name": "Scotland"}],
+                "geographies": [
+                    {"name": "England", "geography_code": "CODE-ENGLAND"},
+                    {"name": "Scotland", "geography_code": "CODE-SCOTLAND"},
+                ],
             },
             {
                 "geography_type": "Lower Tier Local Authority",
-                "geographies": [{"name": "Hackney"}],
+                "geographies": [{"name": "Hackney", "geography_code": "CODE-HACKNEY"}],
             },
         ]
+
+    @pytest.fixture
+    def spy_relevant_permission_sets(self):
+        with mock.patch(f"{MODULE_PATH}._get_relevant_permission_sets") as spy:
+            spy.return_value = [{"fake": "permission set"}]
+            yield spy
 
     @staticmethod
     def _stub_geography_codes(spy_metrics_api_interface: mock.MagicMock) -> None:
@@ -825,16 +836,10 @@ class TestFilterGeographiesByPermission:
     @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
     def test_filters_geographies_for_each_geography_type(
         self,
-        spy_metrics_api_interface: mock.MagicMock,
-        spy_is_geography_permitted: mock.MagicMock,
+        spy_metrics_api_interface,
+        spy_is_geography_permitted,
+        spy_relevant_permission_sets,
     ):
-        """
-        Given a user without global access
-        And data containing multiple geography types
-        When `filter_geographies_by_permission()` is called
-        Then only the permitted geographies are returned for every geography type
-        And geography types with no permitted geographies are dropped
-        """
         # Given
         spy_metrics_api_interface.get_topic_manager.return_value.get_id_by_name.return_value = (
             3
@@ -848,7 +853,6 @@ class TestFilterGeographiesByPermission:
         spy_metrics_api_interface.get_geography_type_manager.return_value.get_id_by_name.return_value = (
             4
         )
-        self._stub_geography_codes(spy_metrics_api_interface)
         spy_is_geography_permitted.side_effect = (
             lambda **kwargs: kwargs["geography_id"] == "CODE-ENGLAND"
         )
@@ -865,22 +869,24 @@ class TestFilterGeographiesByPermission:
 
         # Then
         assert filtered == [
-            {"geography_type": "Nation", "geographies": [{"name": "England"}]}
+            {
+                "geography_type": "Nation",
+                "geographies": [{"name": "England", "geography_code": "CODE-ENGLAND"}],
+            }
         ]
 
     @mock.patch(f"{MODULE_PATH}._is_geography_permitted")
     @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
     def test_keeps_all_permitted_geography_types(
         self,
-        spy_metrics_api_interface: mock.MagicMock,
-        spy_is_geography_permitted: mock.MagicMock,
+        spy_metrics_api_interface,
+        spy_is_geography_permitted,
+        spy_relevant_permission_sets,
     ):
-        """
-        Given a user who is permitted to see every geography
-        When `filter_geographies_by_permission()` is called
-        Then every geography type is retained in the output
-        """
         # Given
+        spy_metrics_api_interface.get_topic_manager.return_value.get_id_by_name.return_value = (
+            3
+        )
         spy_metrics_api_interface.get_theme_manager.return_value.get_id_by_name.return_value = (
             1
         )
@@ -890,7 +896,6 @@ class TestFilterGeographiesByPermission:
         spy_metrics_api_interface.get_geography_type_manager.return_value.get_id_by_name.return_value = (
             4
         )
-        self._stub_geography_codes(spy_metrics_api_interface)
         spy_is_geography_permitted.return_value = True
         data = self._build_data()
         request = self._build_request(permission_sets=[{"fake": "permission set"}])
@@ -901,7 +906,7 @@ class TestFilterGeographiesByPermission:
             data=data,
             theme="infectious_disease",
             sub_theme="respiratory",
-            topic="CVID-19",
+            topic="COVID-19",
         )
 
         # Then
@@ -911,15 +916,10 @@ class TestFilterGeographiesByPermission:
     @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
     def test_resolves_ids_from_each_manager_when_topic_provided(
         self,
-        spy_metrics_api_interface: mock.MagicMock,
-        spy_is_geography_permitted: mock.MagicMock,
+        spy_metrics_api_interface,
+        spy_is_geography_permitted,
+        spy_relevant_permission_sets,
     ):
-        """
-        Given a `topic`, `theme` and `sub_theme` are provided
-        When `filter_geographies_by_permission()` is called
-        Then each id is resolved via its own manager
-        And these ids are passed through to the permission check
-        """
         # Given
         spy_topic_manager = spy_metrics_api_interface.get_topic_manager.return_value
         spy_topic_manager.get_id_by_name.return_value = 3
@@ -932,9 +932,13 @@ class TestFilterGeographiesByPermission:
         spy_metrics_api_interface.get_geography_type_manager.return_value.get_id_by_name.return_value = (
             4
         )
-        self._stub_geography_codes(spy_metrics_api_interface)
         spy_is_geography_permitted.return_value = True
-        data = [{"geography_type": "Nation", "geographies": [{"name": "England"}]}]
+        data = [
+            {
+                "geography_type": "Nation",
+                "geographies": [{"name": "England", "geography_code": "CODE-ENGLAND"}],
+            }
+        ]
         request = self._build_request(permission_sets=[{"fake": "permission set"}])
 
         # When
@@ -948,73 +952,84 @@ class TestFilterGeographiesByPermission:
 
         # Then
         spy_topic_manager.get_id_by_name.assert_called_once_with("COVID-19")
+        # ids are resolved once and passed as strings to the scope filter
+        spy_relevant_permission_sets.assert_called_once_with(
+            permission_sets=request.user.permission_sets["permission_sets"],
+            theme_id="1",
+            sub_theme_id="2",
+            topic_id="3",
+        )
         _, kwargs = spy_is_geography_permitted.call_args
-        assert kwargs["theme_id"] == 1
-        assert kwargs["sub_theme_id"] == 2
-        assert kwargs["topic_id"] == 3
         assert kwargs["geography_type_id"] == 4
         assert kwargs["geography_id"] == "CODE-ENGLAND"
+        assert (
+            kwargs["relevant_permission_sets"]
+            == spy_relevant_permission_sets.return_value
+        )
         assert filtered == data
 
-    @pytest.mark.parametrize("topic", ["", "Unknown-Topic"])
     @mock.patch(f"{MODULE_PATH}._is_geography_permitted")
     @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
-    def test_returns_empty_list_when_topic_is_missing_or_unresolved(
+    def test_does_not_look_up_theme_or_sub_theme_when_not_supplied(
         self,
-        spy_metrics_api_interface: mock.MagicMock,
-        spy_is_geography_permitted: mock.MagicMock,
-        topic: str,
+        spy_metrics_api_interface,
+        spy_is_geography_permitted,
+        spy_relevant_permission_sets,
     ):
-        """
-        Given a topic which is empty or has no matching id
-        When `filter_geographies_by_permission()` is called
-        Then an empty list is returned
-        And no permission checks are performed
-        """
         # Given
         spy_metrics_api_interface.get_topic_manager.return_value.get_id_by_name.return_value = (
-            None
+            3
         )
+        spy_metrics_api_interface.get_geography_type_manager.return_value.get_id_by_name.return_value = (
+            4
+        )
+        spy_is_geography_permitted.return_value = True
         request = self._build_request(permission_sets=[{"fake": "permission set"}])
 
         # When
-        filtered = filter_geographies_by_permission(
+        filter_geographies_by_permission(
             request=request,
-            data=self._build_data(),
+            data=[
+                {
+                    "geography_type": "Nation",
+                    "geographies": [
+                        {"name": "England", "geography_code": "CODE-ENGLAND"}
+                    ],
+                }
+            ],
             theme="",
             sub_theme="",
-            topic=topic,
+            topic="COVID-19",
         )
 
         # Then
-        assert filtered == []
-        spy_is_geography_permitted.assert_not_called()
+        spy_metrics_api_interface.get_theme_manager.return_value.get_id_by_name.assert_not_called()
+        spy_metrics_api_interface.get_sub_theme_manager.return_value.get_id_by_name.assert_not_called()
+        _, kwargs = spy_relevant_permission_sets.call_args
+        assert kwargs["theme_id"] == ""
+        assert kwargs["sub_theme_id"] == ""
+        assert kwargs["topic_id"] == "3"
 
-    @pytest.mark.parametrize("unresolved", ["theme", "sub_theme"])
     @mock.patch(f"{MODULE_PATH}._is_geography_permitted")
     @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
-    def test_returns_empty_list_when_a_supplied_theme_or_sub_theme_cannot_be_resolved(
+    def test_returns_empty_list_when_no_permission_set_is_relevant_to_the_scope(
         self,
-        spy_metrics_api_interface: mock.MagicMock,
-        spy_is_geography_permitted: mock.MagicMock,
-        unresolved: str,
+        spy_metrics_api_interface,
+        spy_is_geography_permitted,
+        spy_relevant_permission_sets,
     ):
-        """
-        Given a supplied theme or sub theme which has no matching id
-        When `filter_geographies_by_permission()` is called
-        Then an empty list is returned
-        And no permission checks are performed
-        """
+        """New: covers the early return, with no geography work done."""
         # Given
         spy_metrics_api_interface.get_topic_manager.return_value.get_id_by_name.return_value = (
             3
         )
         spy_metrics_api_interface.get_theme_manager.return_value.get_id_by_name.return_value = (
-            None if unresolved == "theme" else 1
+            1
         )
         spy_metrics_api_interface.get_sub_theme_manager.return_value.get_id_by_name.return_value = (
-            None if unresolved == "sub_theme" else 2
+            2
         )
+        spy_relevant_permission_sets.return_value = []
         request = self._build_request(permission_sets=[{"fake": "permission set"}])
 
         # When
@@ -1029,59 +1044,51 @@ class TestFilterGeographiesByPermission:
         # Then
         assert filtered == []
         spy_is_geography_permitted.assert_not_called()
+        spy_metrics_api_interface.get_geography_type_manager.return_value.get_id_by_name.assert_not_called()
 
-    @mock.patch(f"{MODULE_PATH}._is_geography_permitted")
-    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
-    def test_does_not_look_up_theme_or_sub_theme_when_not_supplied(
+    @mock.patch(f"{MODULE_PATH}._get_relevant_permission_sets")
+    @mock.patch(f"{MODULE_PATH}._resolve_scope_ids", return_value=None)
+    def test_returns_empty_list_when_scope_ids_cannot_be_resolved(
         self,
-        spy_metrics_api_interface: mock.MagicMock,
-        spy_is_geography_permitted: mock.MagicMock,
+        spy_resolve_scope_ids: mock.MagicMock,
+        spy_get_relevant_permission_sets: mock.MagicMock,
     ):
         """
-        Given a topic but no theme or sub theme (a public page)
+        Given a user without global access
+        And a scope (topic, theme, sub theme) which cannot be resolved to ids
         When `filter_geographies_by_permission()` is called
-        Then the theme and sub theme ids are passed as None
+        Then an empty list is returned
+        And no permission sets are evaluated
         """
         # Given
-        spy_metrics_api_interface.get_topic_manager.return_value.get_id_by_name.return_value = (
-            3
-        )
-        spy_metrics_api_interface.get_geography_type_manager.return_value.get_id_by_name.return_value = (
-            4
-        )
-        self._stub_geography_codes(spy_metrics_api_interface)
-        spy_is_geography_permitted.return_value = True
         request = self._build_request(permission_sets=[{"fake": "permission set"}])
 
         # When
-        filter_geographies_by_permission(
+        filtered = filter_geographies_by_permission(
             request=request,
-            data=[{"geography_type": "Nation", "geographies": [{"name": "England"}]}],
-            theme="",
-            sub_theme="",
+            data=self._build_data(),
+            theme="infectious_disease",
+            sub_theme="respiratory",
             topic="COVID-19",
         )
 
         # Then
-        _, kwargs = spy_is_geography_permitted.call_args
-        assert kwargs["theme_id"] is None
-        assert kwargs["sub_theme_id"] is None
-        assert kwargs["topic_id"] == 3
+        assert filtered == []
+        spy_resolve_scope_ids.assert_called_once_with(
+            theme="infectious_disease",
+            sub_theme="respiratory",
+            topic="COVID-19",
+        )
+        spy_get_relevant_permission_sets.assert_not_called()
 
 
 class TestIsGeographyPermitted:
-    THEME_ID = 1
-    SUB_THEME_ID = 2
-    TOPIC_ID = 3
     GEOGRAPHY_TYPE_ID = 4
     GEOGRAPHY_ID = "E92000001"
 
     @classmethod
     def _build_permission_set(cls, **overrides) -> dict:
         ids = {
-            "theme": str(cls.THEME_ID),
-            "sub_theme": str(cls.SUB_THEME_ID),
-            "topic": str(cls.TOPIC_ID),
             "geography_type": str(cls.GEOGRAPHY_TYPE_ID),
             "geography": cls.GEOGRAPHY_ID,
         }
@@ -1089,118 +1096,50 @@ class TestIsGeographyPermitted:
         return {field: {"id": value} for field, value in ids.items()}
 
     @classmethod
-    def _call(cls, *, permission_sets: list, **overrides):
+    def _call(cls, *, relevant_permission_sets: list, **overrides):
         kwargs = {
-            "permission_sets": permission_sets,
+            "relevant_permission_sets": relevant_permission_sets,
             "geography_type_id": cls.GEOGRAPHY_TYPE_ID,
             "geography_id": cls.GEOGRAPHY_ID,
-            "theme_id": cls.THEME_ID,
-            "sub_theme_id": cls.SUB_THEME_ID,
-            "topic_id": cls.TOPIC_ID,
         }
         kwargs.update(overrides)
         return _is_geography_permitted(**kwargs)
 
     def test_returns_true_when_permission_set_matches(self):
-        """
-        Given a permission set matching the theme, sub theme, topic and geography
-        When `_is_geography_permitted()` is called
-        Then True is returned
-        """
-        # Given
-        permission_sets = [self._build_permission_set()]
-
-        # When / Then
-        assert self._call(permission_sets=permission_sets) is True
+        assert (
+            self._call(relevant_permission_sets=[self._build_permission_set()]) is True
+        )
 
     def test_returns_false_when_there_are_no_permission_sets(self):
-        """
-        Given no permission sets
-        When `_is_geography_permitted()` is called
-        Then False is returned
-        """
-        assert self._call(permission_sets=[]) is False
+        assert self._call(relevant_permission_sets=[]) is False
 
-    @pytest.mark.parametrize(
-        "mismatched_field",
-        ["theme", "sub_theme", "topic", "geography_type", "geography"],
-    )
+    @pytest.mark.parametrize("mismatched_field", ["geography_type", "geography"])
     def test_returns_false_when_a_permission_field_does_not_match(
-        self, mismatched_field: str
+        self, mismatched_field
     ):
-        """
-        Given a permission set where 1 of the fields does not match the request
-        When `_is_geography_permitted()` is called
-        Then False is returned
-        """
-        # Given
         permission_sets = [self._build_permission_set(**{mismatched_field: "999999"})]
-
-        # When / Then
-        assert self._call(permission_sets=permission_sets) is False
+        assert self._call(relevant_permission_sets=permission_sets) is False
 
     def test_returns_true_when_any_one_permission_set_matches(self):
-        """
-        Given a non-matching permission set and a matching one
-        When `_is_geography_permitted()` is called
-        Then True is returned
-        """
-        # Given
         permission_sets = [
             self._build_permission_set(geography="999999"),
             self._build_permission_set(),
         ]
-
-        # When / Then
-        assert self._call(permission_sets=permission_sets) is True
-
-    def test_ignores_permission_sets_which_are_not_dicts(self):
-        """
-        Given a malformed permission set alongside a matching one
-        When `_is_geography_permitted()` is called
-        Then the malformed entry is skipped and True is returned
-        """
-        # Given
-        permission_sets = ["not-a-dict", None, self._build_permission_set()]
-
-        # When / Then
-        assert self._call(permission_sets=permission_sets) is True
+        assert self._call(relevant_permission_sets=permission_sets) is True
 
     def test_ignores_permission_sets_without_a_geography_type(self):
-        """
-        Given a permission set which has no geography type
-        When `_is_geography_permitted()` is called
-        Then False is returned
-        """
-        # Given
         permission_set = self._build_permission_set()
         del permission_set["geography_type"]
-
-        # When / Then
-        assert self._call(permission_sets=[permission_set]) is False
+        assert self._call(relevant_permission_sets=[permission_set]) is False
 
     @pytest.mark.parametrize(
-        "overrides",
-        [
-            {"geography_type_id": None},
-            {"geography_id": None},
-            {"theme_id": None},
-            {"sub_theme_id": None},
-        ],
+        "overrides", [{"geography_type_id": None}, {"geography_id": None}]
     )
-    def test_returns_false_when_a_required_id_is_missing(self, overrides: dict):
-        """
-        Given a matching permission set
-        But a required geography type, geography, theme or sub theme id
-            is missing (e.g. could not be resolved upstream)
-        When `_is_geography_permitted()` is called
-        Then False is returned
-        """
-        # Given
+    def test_returns_false_when_a_required_id_is_missing(self, overrides):
         permission_sets = [self._build_permission_set()]
-
-        # When / Then
-        assert self._call(permission_sets=permission_sets, **overrides) is False
+        assert (
+            self._call(relevant_permission_sets=permission_sets, **overrides) is False
+        )
 
 
 class TestCoreTimeSeriesGetAvailableGeographies:
@@ -1285,6 +1224,94 @@ class TestCoreTimeSeriesGetAvailableGeographies:
         assert "Scotland" not in returned_geography_names
 
 
+class TestGetRelevantPermissionSets:
+    @staticmethod
+    def _permission_set(theme="1", sub_theme="2", topic="3") -> dict:
+        return {
+            "theme": {"id": theme},
+            "sub_theme": {"id": sub_theme},
+            "topic": {"id": topic},
+        }
+
+    @staticmethod
+    def _call(permission_sets, *, theme_id="1", sub_theme_id="2", topic_id="3"):
+        return _get_relevant_permission_sets(
+            permission_sets=permission_sets,
+            theme_id=theme_id,
+            sub_theme_id=sub_theme_id,
+            topic_id=topic_id,
+        )
+
+    def test_keeps_a_matching_permission_set(self):
+        permission_set = self._permission_set()
+        assert self._call([permission_set]) == [permission_set]
+
+    @pytest.mark.parametrize("field", ["theme", "sub_theme", "topic"])
+    def test_drops_a_permission_set_when_a_scope_field_does_not_match(self, field):
+        assert self._call([self._permission_set(**{field: "999999"})]) == []
+
+    def test_ignores_permission_sets_which_are_not_dicts(self):
+        permission_set = self._permission_set()
+        assert self._call(["not-a-dict", None, permission_set]) == [permission_set]
+
+    def test_scoped_permission_does_not_match_a_request_with_no_theme(self):
+        assert self._call([self._permission_set()], theme_id="", sub_theme_id="") == []
+
+
+class TestResolveScopeIds:
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_none_when_topic_is_not_supplied(self, spy_interface):
+        assert _resolve_scope_ids(theme="", sub_theme="", topic="") is None
+
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_none_when_topic_cannot_be_resolved(self, spy_interface):
+        spy_interface.get_topic_manager.return_value.get_id_by_name.return_value = None
+
+        assert _resolve_scope_ids(theme="", sub_theme="", topic="Unknown") is None
+
+    @pytest.mark.parametrize("unresolved", ["theme", "sub_theme"])
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_none_when_theme_or_sub_theme_cannot_be_resolved(
+        self, spy_interface, unresolved
+    ):
+        spy_interface.get_topic_manager.return_value.get_id_by_name.return_value = 3
+        spy_interface.get_theme_manager.return_value.get_id_by_name.return_value = (
+            None if unresolved == "theme" else 1
+        )
+        spy_interface.get_sub_theme_manager.return_value.get_id_by_name.return_value = (
+            None if unresolved == "sub_theme" else 2
+        )
+
+        assert (
+            _resolve_scope_ids(
+                theme="infectious_disease", sub_theme="respiratory", topic="COVID-19"
+            )
+            is None
+        )
+
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_string_ids_when_everything_resolves(self, spy_interface):
+        spy_interface.get_topic_manager.return_value.get_id_by_name.return_value = 3
+        spy_interface.get_theme_manager.return_value.get_id_by_name.return_value = 1
+        spy_interface.get_sub_theme_manager.return_value.get_id_by_name.return_value = 2
+
+        assert _resolve_scope_ids(
+            theme="infectious_disease", sub_theme="respiratory", topic="COVID-19"
+        ) == ("3", "1", "2")
+
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_empty_strings_when_theme_and_sub_theme_not_supplied(
+        self, spy_interface
+    ):
+        spy_interface.get_topic_manager.return_value.get_id_by_name.return_value = 3
+
+        assert _resolve_scope_ids(theme="", sub_theme="", topic="COVID-19") == (
+            "3",
+            "",
+            "",
+        )
+
+
 @pytest.fixture
 def data() -> list[dict]:
     return [
@@ -1293,29 +1320,3 @@ def data() -> list[dict]:
             "geographies": [{"name": "England"}, {"name": "Wales"}],
         }
     ]
-
-
-@pytest.fixture
-def request_with_permissions() -> mock.Mock:
-    request = mock.Mock()
-    request.auth = "token"
-    request.user.permission_sets = {
-        "summary": {"has_global_access": False},
-        "permission_sets": [],
-    }
-    return request
-
-
-@pytest.fixture
-def managers():
-    """Patch `MetricsAPIInterface` so each manager is a controllable mock."""
-    with mock.patch(f"{MODULE_PATH}.MetricsAPIInterface") as spy_interface:
-        spy_interface.get_theme_manager.return_value.get_id_by_name.return_value = 1
-        spy_interface.get_sub_theme_manager.return_value.get_id_by_name.return_value = 2
-        spy_interface.get_geography_type_manager.return_value.get_id_by_name.return_value = (
-            3
-        )
-        spy_interface.get_geography_manager.return_value.get_code_by_name.return_value = (
-            "E92000001"
-        )
-        yield spy_interface
