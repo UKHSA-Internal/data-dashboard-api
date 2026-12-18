@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from metrics.data.models.core_models import CoreHeadline
 from tests.factories.metrics.headline import CoreHeadlineFactory
+from tests.integration.metrics.api.views.common import DualCategoryBadRequestsTestMixin
 
 
 @pytest.mark.django_db
@@ -102,3 +103,8 @@ class TestDualCategoryView:
         assert y_response.status_code == HTTPStatus.OK
 
         assert x_response.content == y_response.content
+
+
+class TestDualCategoryDownloadsViewBadRequests(DualCategoryBadRequestsTestMixin):
+    path = "/api/downloads/dual-category/v1/"
+    extra_payload_fields = {"file_format": "json"}

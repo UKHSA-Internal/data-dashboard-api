@@ -2,6 +2,10 @@ from dataclasses import dataclass
 
 from rest_framework import serializers
 
+from metrics.domain.chart_axis_groups import (
+    X_DOMINANT_CHARTS,
+    Y_DOMINANT_CHARTS,
+)
 from metrics.domain.common.utils import (
     DEFAULT_X_AXIS,
     DEFAULT_Y_AXIS,
@@ -12,7 +16,75 @@ from metrics.domain.common.utils import (
 )
 from metrics.domain.tables.dual_category import build_dual_category_plot_params
 
-VALID_BUTTERFLY_SEGEMENT_COUNT = 2
+VALID_BUTTERFLY_SEGMENT_COUNT = 2
+
+
+def _validate_axes_for_chart_type(
+    chart_type: str,
+    x_axis: str,
+    y_axis: str,
+) -> None:
+    """
+    Validate that x_axis and y_axis are appropriate for the given chart type.
+
+    For X-dominant charts (stacked_bar): x_axis should not be 'metric' and must be a valid field.
+    For Y-dominant charts (butterfly): y_axis should not be 'metric' and must be a valid field.
+
+    Args:
+        chart_type: The chart type (e.g., 'stacked_bar', 'butterfly')
+        x_axis: The x_axis field name
+        y_axis: The y_axis field name
+
+    Raises:
+        serializers.ValidationError: If the axis configuration is invalid for the chart type
+    """
+    is_x_dominant = chart_type in X_DOMINANT_CHARTS
+    is_y_dominant = chart_type in Y_DOMINANT_CHARTS
+
+    if is_x_dominant and y_axis != ChartAxisFields.metric.name:
+        raise serializers.ValidationError(
+            {"y_axis": (f"For {chart_type} charts, 'y_axis' value has to be 'metric'.")}
+        )
+
+    if is_y_dominant and x_axis != ChartAxisFields.metric.name:
+        raise serializers.ValidationError(
+            {"x_axis": (f"For {chart_type} charts, 'x_axis' value has to be 'metric'.")}
+        )
+
+    if is_x_dominant:
+        _validate_grouping_axis(chart_type=chart_type, axis_name="x_axis", axis=x_axis)
+
+    if is_y_dominant:
+        _validate_grouping_axis(chart_type=chart_type, axis_name="y_axis", axis=y_axis)
+
+
+def _validate_grouping_axis(chart_type: str, axis_name: str, axis: str) -> None:
+    """
+    Validate that the grouping axis is a valid field which is not 'metric'.
+
+    Args:
+        chart_type: The chart type (e.g., 'stacked_bar', 'butterfly')
+        axis_name: The name of the grouping axis (e.g., 'x_axis', 'y_axis')
+        axis: The grouping axis field name
+
+    Raises:
+        serializers.ValidationError: If the grouping axis is 'metric' or not a valid field
+    """
+    valid_grouping_fields = [
+        field.name
+        for field in ChartAxisFields
+        if field.name != ChartAxisFields.metric.name
+    ]
+
+    if axis not in valid_grouping_fields:
+        raise serializers.ValidationError(
+            {
+                axis_name: (
+                    f"For {chart_type} charts, '{axis_name}' value has to be one of "
+                    f"{valid_grouping_fields}."
+                )
+            }
+        )
 
 
 def validate_dual_category_fields(attrs: dict) -> dict:
@@ -29,6 +101,7 @@ def validate_dual_category_fields(attrs: dict) -> dict:
         serializers.ValidationError: If the fields are invalid.
     """
     x_axis = attrs.get("x_axis") or DEFAULT_X_AXIS
+    y_axis = attrs.get("y_axis") or DEFAULT_Y_AXIS
     primary_field_values = attrs.get("primary_field_values") or []
     metric = attrs["static_fields"]["metric"]
     metric_group = extract_metric_group_from_metric(metric=metric)
@@ -55,10 +128,16 @@ def validate_dual_category_fields(attrs: dict) -> dict:
 
     if is_butterfly_chart:
         segments = attrs["segments"]
-        if len(segments) != VALID_BUTTERFLY_SEGEMENT_COUNT:
+        if len(segments) != VALID_BUTTERFLY_SEGMENT_COUNT:
             raise serializers.ValidationError(
                 {"segments": "Exactly 2 segments required for Butterfly chart."}
             )
+
+    _validate_axes_for_chart_type(
+        chart_type=attrs["chart_type"],
+        x_axis=x_axis,
+        y_axis=y_axis,
+    )
 
     return attrs
 

@@ -218,3 +218,65 @@ class TestDualCategoryDownloadSerializer:
 
         assert "segments" in first_error.value.detail
         assert "segments" in second_error.value.detail
+
+    @pytest.mark.parametrize(
+        "chart_type, x_axis, y_axis, expected_error_field",
+        [
+            ("stacked_bar", "metric", "age", "y_axis"),
+            ("butterfly", "age", "metric", "x_axis"),
+        ],
+    )
+    def test_validation_rejects_invalid_axes_for_chart_type(
+        self,
+        chart_type: str,
+        x_axis: str,
+        y_axis: str,
+        expected_error_field: str,
+    ):
+        """
+        Given a download payload with axes which are invalid for the `chart_type`
+        When `validate()` is called on `DualCategoryDownloadSerializer`
+        Then a `ValidationError` is raised for the axis which should be 'metric'
+        """
+        # Given
+        payload = EXAMPLE_DUAL_CATEGORY_DOWNLOAD_REQUEST_PAYLOAD.copy()
+        payload["chart_type"] = chart_type
+        payload["x_axis"] = x_axis
+        payload["y_axis"] = y_axis
+
+        serializer = DualCategoryDownloadSerializer()
+
+        # When / Then
+        with pytest.raises(ValidationError) as error:
+            serializer.validate(attrs=payload)
+
+        assert expected_error_field in error.value.detail
+
+    @pytest.mark.parametrize(
+        "chart_type, x_axis, y_axis",
+        [
+            ("stacked_bar", "age", "metric"),
+            ("butterfly", "metric", "age"),
+        ],
+    )
+    def test_validation_passes_for_valid_axes_for_chart_type(
+        self, chart_type: str, x_axis: str, y_axis: str
+    ):
+        """
+        Given a download payload with axes which are valid for the `chart_type`
+        When `validate()` is called on `DualCategoryDownloadSerializer`
+        Then no `ValidationError` is raised
+        """
+        # Given
+        payload = EXAMPLE_DUAL_CATEGORY_DOWNLOAD_REQUEST_PAYLOAD.copy()
+        payload["chart_type"] = chart_type
+        payload["x_axis"] = x_axis
+        payload["y_axis"] = y_axis
+
+        serializer = DualCategoryDownloadSerializer()
+
+        # When
+        result = serializer.validate(attrs=payload)
+
+        # Then
+        assert result == payload
