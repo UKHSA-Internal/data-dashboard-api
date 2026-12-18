@@ -51,6 +51,41 @@ def _validate_axes_for_chart_type(
             {"x_axis": (f"For {chart_type} charts, 'x_axis' value has to be 'metric'.")}
         )
 
+    if is_x_dominant:
+        _validate_grouping_axis(chart_type=chart_type, axis_name="x_axis", axis=x_axis)
+
+    if is_y_dominant:
+        _validate_grouping_axis(chart_type=chart_type, axis_name="y_axis", axis=y_axis)
+
+
+def _validate_grouping_axis(chart_type: str, axis_name: str, axis: str) -> None:
+    """
+    Validate that the grouping axis is a valid field which is not 'metric'.
+
+    Args:
+        chart_type: The chart type (e.g., 'stacked_bar', 'butterfly')
+        axis_name: The name of the grouping axis (e.g., 'x_axis', 'y_axis')
+        axis: The grouping axis field name
+
+    Raises:
+        serializers.ValidationError: If the grouping axis is 'metric' or not a valid field
+    """
+    valid_grouping_fields = [
+        field.name
+        for field in ChartAxisFields
+        if field.name != ChartAxisFields.metric.name
+    ]
+
+    if axis not in valid_grouping_fields:
+        raise serializers.ValidationError(
+            {
+                axis_name: (
+                    f"For {chart_type} charts, '{axis_name}' value has to be one of "
+                    f"{valid_grouping_fields}."
+                )
+            }
+        )
+
 
 def validate_dual_category_fields(attrs: dict) -> dict:
     """

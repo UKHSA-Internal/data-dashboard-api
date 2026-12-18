@@ -611,3 +611,91 @@ class TestDualCategoryChartSerializer:
 
         # Then
         assert result == valid_payload
+
+    def test_validation_fails_for_butterfly_when_x_axis_not_provided(self):
+        """
+        Given a butterfly chart payload without an `x_axis`
+            passed to a `DualCategoryChartSerializer` object
+        When `validate()` is called from the serializer
+        Then a `ValidationError` is raised for `x_axis`
+            as the default x_axis of 'date' is not 'metric'
+        """
+        # Given
+        invalid_payload = copy.deepcopy(EXAMPLE_DUAL_CATEGORY_CHART_REQUEST_PAYLOAD)
+        invalid_payload["static_fields"]["metric"] = HEADLINE_METRIC
+        invalid_payload["primary_field_values"] = ["m", "f"]
+        invalid_payload["chart_type"] = "butterfly"
+        invalid_payload["y_axis"] = ChartAxisFields.age.name
+        invalid_payload.pop("x_axis", None)
+
+        serializer = DualCategoryChartSerializer()
+
+        # When / Then
+        with pytest.raises(ValidationError) as exc_info:
+            serializer.validate(attrs=invalid_payload)
+
+        assert "x_axis" in exc_info.value.detail
+
+    @pytest.mark.parametrize(
+        "chart_type, x_axis, y_axis, expected_error_field",
+        [
+            ("stacked_bar", "metric", "metric", "x_axis"),
+            ("stacked_bar", "invalid_field", "metric", "x_axis"),
+            ("butterfly", "metric", "metric", "y_axis"),
+            ("butterfly", "metric", "invalid_field", "y_axis"),
+            ("butterfly", "metric", None, "y_axis"),
+        ],
+    )
+    def test_validation_fails_for_invalid_grouping_axis(
+        self,
+        chart_type: str,
+        x_axis: str,
+        y_axis: str | None,
+        expected_error_field: str,
+    ):
+        """
+        Given a payload where the grouping axis for the `chart_type`
+            is 'metric', not a valid field or not provided
+        When `validate()` is called from the `DualCategoryChartSerializer`
+        Then a `ValidationError` is raised for the grouping axis
+        """
+        # Given
+        invalid_payload = copy.deepcopy(EXAMPLE_DUAL_CATEGORY_CHART_REQUEST_PAYLOAD)
+        invalid_payload["static_fields"]["metric"] = HEADLINE_METRIC
+        invalid_payload["primary_field_values"] = ["m", "f"]
+        invalid_payload["chart_type"] = chart_type
+        invalid_payload["x_axis"] = x_axis
+        invalid_payload["y_axis"] = y_axis
+
+        serializer = DualCategoryChartSerializer()
+
+        # When / Then
+        with pytest.raises(ValidationError) as exc_info:
+            serializer.validate(attrs=invalid_payload)
+
+        assert expected_error_field in exc_info.value.detail
+        assert "has to be one of" in exc_info.value.detail[expected_error_field]
+
+    def test_validation_passes_for_stacked_bar_when_y_axis_not_provided(self):
+        """
+        Given a stacked_bar chart payload without a `y_axis`
+            passed to a `DualCategoryChartSerializer` object
+        When `validate()` is called from the serializer
+        Then no `ValidationError` is raised
+            as the default y_axis is 'metric'
+        """
+        # Given
+        valid_payload = copy.deepcopy(EXAMPLE_DUAL_CATEGORY_CHART_REQUEST_PAYLOAD)
+        valid_payload["static_fields"]["metric"] = HEADLINE_METRIC
+        valid_payload["primary_field_values"] = ["m", "f"]
+        valid_payload["chart_type"] = "stacked_bar"
+        valid_payload["x_axis"] = ChartAxisFields.age.name
+        valid_payload.pop("y_axis", None)
+
+        serializer = DualCategoryChartSerializer()
+
+        # When
+        result = serializer.validate(attrs=valid_payload)
+
+        # Then
+        assert result == valid_payload
