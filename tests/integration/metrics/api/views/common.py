@@ -222,7 +222,7 @@ class DualCategoryBadRequestsTestMixin:
 
         # Then
         assert response.status_code == HTTPStatus.BAD_REQUEST
-        assert "x_axis" in response.data
+        assert "y_axis" in response.data
 
     def test_returns_bad_request_when_butterfly_chart_has_metric_y_axis(
         self,
@@ -260,4 +260,4 @@ class DualCategoryBadRequestsTestMixin:
 
         # Then
         assert response.status_code == HTTPStatus.BAD_REQUEST
-        assert "y_axis" in response.data
+        assert "x_axis" in response.data

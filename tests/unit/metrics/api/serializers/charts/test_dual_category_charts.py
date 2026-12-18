@@ -533,6 +533,7 @@ class TestDualCategoryChartSerializer:
         invalid_payload["primary_field_values"] = ["m", "f"]
         invalid_payload["chart_type"] = "stacked_bar"
         invalid_payload["x_axis"] = ChartAxisFields.metric.name
+        invalid_payload["y_axis"] = ChartAxisFields.age.name
 
         serializer = DualCategoryChartSerializer()
 
@@ -540,8 +541,8 @@ class TestDualCategoryChartSerializer:
         with pytest.raises(ValidationError) as exc_info:
             serializer.validate(attrs=invalid_payload)
 
-        assert "x_axis" in exc_info.value.detail
-        assert "cannot be 'metric'" in exc_info.value.detail["x_axis"]
+        assert "y_axis" in exc_info.value.detail
+        assert "has to be 'metric'" in exc_info.value.detail["y_axis"]
 
     def test_validation_fails_for_butterfly_with_metric_y_axis(self):
         """
@@ -563,8 +564,8 @@ class TestDualCategoryChartSerializer:
         with pytest.raises(ValidationError) as exc_info:
             serializer.validate(attrs=invalid_payload)
 
-        assert "y_axis" in exc_info.value.detail
-        assert "cannot be 'metric'" in exc_info.value.detail["y_axis"]
+        assert "x_axis" in exc_info.value.detail
+        assert "has to be 'metric'" in exc_info.value.detail["x_axis"]
 
     def test_validation_passes_for_stacked_bar_with_valid_x_axis(self):
         """
