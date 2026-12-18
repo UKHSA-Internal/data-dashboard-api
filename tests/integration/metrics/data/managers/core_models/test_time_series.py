@@ -1222,7 +1222,6 @@ class TestCoreTimeSeriesGetAvailableGeographies:
             geo.geography__name for geo in available_geographies
         }
         assert "Scotland" not in returned_geography_names
-        
 
 
 class TestGetRelevantPermissionSets:
