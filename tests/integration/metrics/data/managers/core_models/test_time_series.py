@@ -10,6 +10,7 @@ from metrics.data.managers.core_models.time_series import (
     _get_relevant_permission_sets,
     _is_geography_permitted,
     filter_geographies_by_permission,
+    _resolve_scope_ids,
 )
 from metrics.data.models.core_models import CoreTimeSeries
 from tests.factories.metrics.time_series import CoreTimeSeriesFactory
@@ -1186,6 +1187,94 @@ class TestCoreTimeSeriesGetAvailableGeographies:
             geo.geography__name for geo in available_geographies
         }
         assert "Scotland" not in returned_geography_names
+
+
+class TestGetRelevantPermissionSets:
+    @staticmethod
+    def _permission_set(theme="1", sub_theme="2", topic="3") -> dict:
+        return {
+            "theme": {"id": theme},
+            "sub_theme": {"id": sub_theme},
+            "topic": {"id": topic},
+        }
+
+    @staticmethod
+    def _call(permission_sets, *, theme_id="1", sub_theme_id="2", topic_id="3"):
+        return _get_relevant_permission_sets(
+            permission_sets=permission_sets,
+            theme_id=theme_id,
+            sub_theme_id=sub_theme_id,
+            topic_id=topic_id,
+        )
+
+    def test_keeps_a_matching_permission_set(self):
+        permission_set = self._permission_set()
+        assert self._call([permission_set]) == [permission_set]
+
+    @pytest.mark.parametrize("field", ["theme", "sub_theme", "topic"])
+    def test_drops_a_permission_set_when_a_scope_field_does_not_match(self, field):
+        assert self._call([self._permission_set(**{field: "999999"})]) == []
+
+    def test_ignores_permission_sets_which_are_not_dicts(self):
+        permission_set = self._permission_set()
+        assert self._call(["not-a-dict", None, permission_set]) == [permission_set]
+
+    def test_scoped_permission_does_not_match_a_request_with_no_theme(self):
+        assert self._call([self._permission_set()], theme_id="", sub_theme_id="") == []
+
+
+class TestResolveScopeIds:
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_none_when_topic_is_not_supplied(self, spy_interface):
+        assert _resolve_scope_ids(theme="", sub_theme="", topic="") is None
+
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_none_when_topic_cannot_be_resolved(self, spy_interface):
+        spy_interface.get_topic_manager.return_value.get_id_by_name.return_value = None
+
+        assert _resolve_scope_ids(theme="", sub_theme="", topic="Unknown") is None
+
+    @pytest.mark.parametrize("unresolved", ["theme", "sub_theme"])
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_none_when_theme_or_sub_theme_cannot_be_resolved(
+        self, spy_interface, unresolved
+    ):
+        spy_interface.get_topic_manager.return_value.get_id_by_name.return_value = 3
+        spy_interface.get_theme_manager.return_value.get_id_by_name.return_value = (
+            None if unresolved == "theme" else 1
+        )
+        spy_interface.get_sub_theme_manager.return_value.get_id_by_name.return_value = (
+            None if unresolved == "sub_theme" else 2
+        )
+
+        assert (
+            _resolve_scope_ids(
+                theme="infectious_disease", sub_theme="respiratory", topic="COVID-19"
+            )
+            is None
+        )
+
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_string_ids_when_everything_resolves(self, spy_interface):
+        spy_interface.get_topic_manager.return_value.get_id_by_name.return_value = 3
+        spy_interface.get_theme_manager.return_value.get_id_by_name.return_value = 1
+        spy_interface.get_sub_theme_manager.return_value.get_id_by_name.return_value = 2
+
+        assert _resolve_scope_ids(
+            theme="infectious_disease", sub_theme="respiratory", topic="COVID-19"
+        ) == ("3", "1", "2")
+
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_empty_strings_when_theme_and_sub_theme_not_supplied(
+        self, spy_interface
+    ):
+        spy_interface.get_topic_manager.return_value.get_id_by_name.return_value = 3
+
+        assert _resolve_scope_ids(theme="", sub_theme="", topic="COVID-19") == (
+            "3",
+            "",
+            "",
+        )
 
 
 @pytest.fixture
