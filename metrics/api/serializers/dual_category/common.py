@@ -41,14 +41,14 @@ def _validate_axes_for_chart_type(
     is_x_dominant = chart_type in X_DOMINANT_CHARTS
     is_y_dominant = chart_type in Y_DOMINANT_CHARTS
 
-    if is_x_dominant and x_axis == ChartAxisFields.metric.name:
+    if is_x_dominant and y_axis != ChartAxisFields.metric.name:
         raise serializers.ValidationError(
-            {"x_axis": (f"For {chart_type} charts, 'x_axis' value cannot be 'metric'.")}
+            {"y_axis": (f"For {chart_type} charts, 'y_axis' value has to be 'metric'.")}
         )
 
-    if is_y_dominant and y_axis == ChartAxisFields.metric.name:
+    if is_y_dominant and x_axis != ChartAxisFields.metric.name:
         raise serializers.ValidationError(
-            {"y_axis": (f"For {chart_type} charts, 'y_axis' value cannot be 'metric'.")}
+            {"x_axis": (f"For {chart_type} charts, 'x_axis' value has to be 'metric'.")}
         )
 
 
