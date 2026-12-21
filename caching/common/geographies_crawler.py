@@ -37,7 +37,7 @@ class GeographiesAPICrawler:
         self._internal_api_client = internal_api_client or InternalAPIClient()
 
     def hit_list_endpoint_for_topic(
-        self, *, topic: str, theme: str, sub_theme: str
+        self, *, topic: str, theme: str="", sub_theme: str=""
     ) -> list[GeographyTypeData]:
         """Hits the endpoint for the given `topic` to fetch the associated available geographies
 
@@ -103,9 +103,7 @@ class GeographiesAPICrawler:
         selected_topic: str = page.selected_topics.pop()
         geography_type_data_models: list[GeographyTypeData] = (
             self.hit_list_endpoint_for_topic(
-                topic=selected_topic,
-                theme=page.theme_name or None,
-                sub_theme=page.sub_theme_name or None,
+                topic=selected_topic
             )
         )
 

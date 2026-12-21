@@ -499,8 +499,6 @@ class CoreTimeSeriesQuerySet(models.QuerySet):
                         [Row(geography__name='England', geography__geography_type__name='Nation')]>`
 
         """
-        queryset = self.filter(metric__topic__name=topic)
-        queryset = self._exclude_data_under_embargo(queryset=queryset)
 
         if theme and sub_theme and not is_public:
             topic_ids = Topic.objects.filter(
