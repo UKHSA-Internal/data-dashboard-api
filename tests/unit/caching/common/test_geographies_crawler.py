@@ -135,9 +135,7 @@ class TestGeographiesAPICrawler:
         spy_hit_list_endpoint_for_topic.return_value = geography_type_data_models
 
         topic = "COVID-19"
-        mocked_page = mock.Mock(
-            selected_topics={topic}
-        )
+        mocked_page = mock.Mock(selected_topics={topic})
         geographies_api_crawler = GeographiesAPICrawler()
 
         # When
@@ -150,9 +148,7 @@ class TestGeographiesAPICrawler:
         # Then
         # Check the `GeographiesAPICrawler` is used correctly to
         # fetch the correct geographies for the given topic
-        spy_hit_list_endpoint_for_topic.assert_called_once_with(
-            topic=topic
-        )
+        spy_hit_list_endpoint_for_topic.assert_called_once_with(topic=topic)
 
         # Check the returned `GeographyData` models are correct
         assert len(geography_combinations) == 3
