@@ -154,4 +154,18 @@ INVALID_PARAMETERS = [
         "pathogens_sequencing_recordsByMonth",
         "cases",
     ),  # Invalid metric group
+    (
+        "immunisation",
+        "childhood-vaccines",
+        "Varicella",
+        "varicella_sequencing_recordsByMonth",
+        "sequencing",
+    ),  # Invalid topic
+    (
+        "immunisation",
+        "childhood-vaccines",
+        "6-in-1-dose3",
+        "6-in-1-dose2_sequencing_recordsByMonth",
+        "sequencing",
+    ),  # Invalid topic
 ]
