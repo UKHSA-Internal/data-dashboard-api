@@ -36,8 +36,10 @@ COMPACT_CHART_BASE_HEIGHT = 200
 COMPACT_CHART_HEIGHT_PER_BAR = 25
 MINIMUM_COMPACT_CHART_HEIGHT = 400
 ROTATED_CATEGORY_LABEL_MAX_CHARACTERS = 18
-ROTATED_Y_AXIS_TITLE_TOP_MARGIN = 50
-ROTATED_Y_AXIS_TITLE_FONT_SIZE = 14
+Y_AXIS_TITLE_TOP_MARGIN = 50
+Y_AXIS_TITLE_FONT_SIZE = 14
+# Keep the title-to-plot gap stable when rotated charts grow vertically.
+Y_AXIS_TITLE_Y_SHIFT = 10
 ROTATED_SUBPLOT_Y_AXIS_TITLE_ANGLE = -90
 X_AXIS_TITLE_CENTRE_POSITION = 0.5
 
@@ -286,7 +288,7 @@ def _position_rotated_subplot_annotations(annotations: list[dict]) -> None:
             and annotation.get("yref") == "paper"
             and annotation.get("textangle") == ROTATED_SUBPLOT_Y_AXIS_TITLE_ANGLE
         ):
-            horizontal_title_annotation = _build_rotated_y_axis_title_annotation(
+            horizontal_title_annotation = _build_y_axis_title_annotation(
                 title=annotation
             )
             annotation.clear()
@@ -474,20 +476,21 @@ def _add_wrapped_category_labels(*, layout: dict, traces: list | tuple) -> None:
     y_axis["autorange"] = "reversed"
 
 
-def _build_rotated_y_axis_title_annotation(*, title: Mapping[str, Any]) -> dict:
+def _build_y_axis_title_annotation(*, title: Mapping[str, Any]) -> dict:
     """Build the horizontal annotation displayed above the y-axis."""
     source_font = title.get("font")
     annotation_font = (
         copy.deepcopy(dict(source_font)) if isinstance(source_font, Mapping) else {}
     )
-    annotation_font.setdefault("size", ROTATED_Y_AXIS_TITLE_FONT_SIZE)
+    annotation_font.setdefault("size", Y_AXIS_TITLE_FONT_SIZE)
     return {
         "text": copy.deepcopy(title["text"]),
         "xref": "paper",
         "yref": "paper",
         "x": 0,
-        "y": 1.05,
-        "xanchor": "center",
+        "y": 1,
+        "yshift": Y_AXIS_TITLE_Y_SHIFT,
+        "xanchor": "left",
         "yanchor": "bottom",
         "showarrow": False,
         "align": "left",
@@ -496,8 +499,8 @@ def _build_rotated_y_axis_title_annotation(*, title: Mapping[str, Any]) -> dict:
     }
 
 
-def _add_rotated_y_axis_title_annotation(*, layout: dict, source_margin: Any) -> None:
-    """Replace the rotated y-axis title with horizontal text above the axis."""
+def _add_y_axis_title_annotation(*, layout: dict, source_margin: Any) -> None:
+    """Replace the y-axis title with horizontal text above the axis."""
     y_axis = layout.get("yaxis")
     if not isinstance(y_axis, dict):
         return
@@ -507,13 +510,29 @@ def _add_rotated_y_axis_title_annotation(*, layout: dict, source_margin: Any) ->
         return
 
     y_axis.pop("title")
-    title_annotation = _build_rotated_y_axis_title_annotation(title=title)
-    layout.setdefault("annotations", []).append(title_annotation)
-    rotated_margin = (
-        copy.deepcopy(dict(source_margin)) if isinstance(source_margin, Mapping) else {}
+    title_annotation = _build_y_axis_title_annotation(title=title)
+    annotations = layout.get("annotations")
+    layout["annotations"] = (
+        [*copy.deepcopy(annotations), title_annotation]
+        if isinstance(annotations, (list, tuple))
+        else [title_annotation]
     )
-    rotated_margin["t"] = ROTATED_Y_AXIS_TITLE_TOP_MARGIN
-    layout["margin"] = rotated_margin
+    margin = (
+        copy.deepcopy(dict(layout["margin"]))
+        if isinstance(layout.get("margin"), Mapping)
+        else (
+            copy.deepcopy(dict(source_margin))
+            if isinstance(source_margin, Mapping)
+            else {}
+        )
+    )
+    current_top_margin = margin.get("t")
+    margin["t"] = (
+        max(current_top_margin, Y_AXIS_TITLE_TOP_MARGIN)
+        if isinstance(current_top_margin, (int, float))
+        else Y_AXIS_TITLE_TOP_MARGIN
+    )
+    layout["margin"] = margin
 
 
 def _count_bar_categories(traces: list | tuple) -> int:
@@ -588,6 +607,16 @@ def build_figure_config(
         rotate_subplot_grid=rotate_subplot_grid,
     )
 
+    for responsive_layout in (
+        full_layout,
+        compact_layout,
+        compact_rotated_layout,
+    ):
+        _add_y_axis_title_annotation(
+            layout=responsive_layout,
+            source_margin=layout.get("margin"),
+        )
+
     if rotate_compact:
         # Subplots retains their shared category labels in the legend and use each
         # categorical y-axis for the subplot title. Replacing the primary y-axis
@@ -597,9 +626,6 @@ def build_figure_config(
                 layout=compact_rotated_layout,
                 traces=traces,
             )
-        _add_rotated_y_axis_title_annotation(
-            layout=compact_rotated_layout, source_margin=layout.get("margin")
-        )
         compact_rotated_layout["height"] = _calculate_compact_bar_chart_height(traces)
 
     source_legend = layout.get("legend")

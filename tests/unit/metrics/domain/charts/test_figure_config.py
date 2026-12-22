@@ -17,6 +17,7 @@ MINIMUM_EXPECTED_COMPACT_HEIGHT = 400
 EXPECTED_NINE_BAR_COMPACT_HEIGHT = 425
 EXPECTED_ROTATED_LEGEND_WITH_TITLE_Y_POSITION = -0.35
 EXPECTED_ROTATED_SUBPLOT_LEGEND_WITH_TITLE_Y_POSITION = -0.35
+EXPECTED_Y_AXIS_TITLE_TOP_MARGIN = 50
 
 
 class TestBuildFigureConfig:
@@ -44,6 +45,62 @@ class TestBuildFigureConfig:
         assert config["compact"]["layout"]["xaxis"]["nticks"] == (COMPACT_X_AXIS_NTICKS)
         assert config["compact_rotated"] == config["compact"]
         assert config["compact"]["data"] == config["full"]["data"]
+        for mode in ("full", "compact", "compact_rotated"):
+            layout = config[mode]["layout"]
+            assert "title" not in layout["yaxis"]
+            assert layout["annotations"] == [
+                {"text": "Latest data"},
+                {
+                    "text": "Cases",
+                    "xref": "paper",
+                    "yref": "paper",
+                    "x": 0,
+                    "y": 1,
+                    "yshift": 10,
+                    "xanchor": "left",
+                    "yanchor": "bottom",
+                    "showarrow": False,
+                    "align": "left",
+                    "textangle": 0,
+                    "font": {"size": 14},
+                },
+            ]
+            assert layout["margin"]["t"] == EXPECTED_Y_AXIS_TITLE_TOP_MARGIN
+
+    def test_preserves_a_larger_existing_top_margin(self):
+        config = build_figure_config(
+            figure={
+                "data": [],
+                "layout": {
+                    "xaxis": {},
+                    "yaxis": {"title": {"text": "Cases"}},
+                    "margin": {"l": 5, "r": 6, "b": 7, "t": 80},
+                },
+            }
+        )
+
+        for mode in ("full", "compact", "compact_rotated"):
+            assert config[mode]["layout"]["margin"] == {
+                "l": 5,
+                "r": 6,
+                "b": 7,
+                "t": 80,
+            }
+
+    def test_preserves_y_axis_title_without_wrapping(self):
+        title = "Laboratory-confirmed cases by specimen date and reporting region"
+        config = build_figure_config(
+            figure={
+                "data": [],
+                "layout": {
+                    "xaxis": {},
+                    "yaxis": {"title": {"text": title}},
+                },
+            }
+        )
+
+        for mode in ("full", "compact", "compact_rotated"):
+            assert config[mode]["layout"]["annotations"][-1]["text"] == title
 
     def test_keeps_compact_unrotated_and_rotates_compact_rotated(self):
         figure = {
@@ -122,8 +179,9 @@ class TestBuildFigureConfig:
                 "xref": "paper",
                 "yref": "paper",
                 "x": 0,
-                "y": 1.05,
-                "xanchor": "center",
+                "y": 1,
+                "yshift": 10,
+                "xanchor": "left",
                 "yanchor": "bottom",
                 "showarrow": False,
                 "align": "left",
@@ -403,8 +461,9 @@ class TestBuildFigureConfig:
                 "xref": "paper",
                 "yref": "paper",
                 "x": 0,
-                "y": 1.05,
-                "xanchor": "center",
+                "y": 1,
+                "yshift": 10,
+                "xanchor": "left",
                 "yanchor": "bottom",
                 "showarrow": False,
                 "align": "left",
@@ -445,7 +504,7 @@ class TestBuildFigureConfig:
         )
 
         assert config["compact_rotated"]["layout"] == {
-            "margin": {"l": 104, "r": 24, "b": 128, "t": 48},
+            "margin": {"l": 104, "r": 24, "b": 128, "t": 50},
             "height": MINIMUM_EXPECTED_COMPACT_HEIGHT,
         }
 
@@ -617,8 +676,9 @@ class TestBuildFigureConfig:
             "xref": "paper",
             "yref": "paper",
             "x": 0,
-            "y": 1.05,
-            "xanchor": "center",
+            "y": 1,
+            "yshift": 10,
+            "xanchor": "left",
             "yanchor": "bottom",
             "showarrow": False,
             "align": "left",
