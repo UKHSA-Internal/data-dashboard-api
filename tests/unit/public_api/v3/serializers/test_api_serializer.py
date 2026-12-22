@@ -71,8 +71,13 @@ class TestAPITimeSeriesRequestSerializerV3:
         When `get_formatted_kwargs_from_request()` is called from an instance of the `APITimeSeriesRequestSerializer`
         Then the kwargs from the request URL parameters are returned and any + symbols replaced with spaces.
         """
-        with mock.patch.object(api_model, "objects") as api_manager_spy:
-
+        with (
+            mock.patch.object(api_model, "objects") as api_manager_spy,
+            mock.patch(
+                "public_api.auth.MetricsPublicAPIInterface.is_auth_enabled",
+                return_value=False,
+            ),
+        ):
             # Given
             fake_request_kwargs = {
                 "theme": "infectious_disease",
