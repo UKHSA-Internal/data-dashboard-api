@@ -877,9 +877,7 @@ def _resolve_scope_ids(
         filters["sub_theme__theme__name"] = theme
 
     topic_model = (
-        Topic.objects.filter(**filters)
-        .select_related("sub_theme__theme")
-        .first()
+        Topic.objects.filter(**filters).select_related("sub_theme__theme").first()
     )
     if topic_model is None:
         return None
