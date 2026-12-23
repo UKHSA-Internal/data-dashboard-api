@@ -202,7 +202,15 @@ class TestPermissionSet:
         ("1", "2", "-1", "1", "-1", "-1"),
         ("1", "2", "3", "4", "-1", "1"),
     ]
-
+    INVALID_PERMISSION_SET_EMPTY_FIELDS = [
+        ("-1", "-1", "-1", "-1", "-1", ""),
+        ("1", "2", "3", "4", "", "2"),
+        ("1", "-1", "-1", "", "-1", "-1"),
+        ("1", "", "-1", "-1", "-1", "-1"),
+        ("1", "2", "", "-1", "-1", "-1"),
+        ("1", "2", "", "4", "1", "-1"),
+        ("", "2", "3", "4", "-1", "-1"),
+    ]
     VALID_PERMISSION_SET_COMBINATIONS = [
         ("-1", "-1", "-1", "-1", "-1", "-1"),
         ("1", "2", "3", "4", "1", "2"),
@@ -275,6 +283,26 @@ class TestPermissionSet:
         INVALID_PERMISSION_SET_COMBINATIONS,
     )
     def test_field_combination_valid_invalid_cases(
+        self, theme, sub_theme, topic, metric, geography_type, geography
+    ):
+        permission_set = PermissionSet(
+            theme=theme,
+            sub_theme=sub_theme,
+            topic=topic,
+            metric=metric,
+            geography_type=geography_type,
+            geography=geography,
+        )
+
+        valid = permission_set.field_combination_valid()
+
+        assert valid == False
+
+    @pytest.mark.parametrize(
+        "theme,sub_theme,topic,metric,geography_type,geography",
+        INVALID_PERMISSION_SET_EMPTY_FIELDS,
+    )
+    def test_field_combination_value_invalid_cases_empty_field(
         self, theme, sub_theme, topic, metric, geography_type, geography
     ):
         permission_set = PermissionSet(

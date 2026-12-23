@@ -150,12 +150,22 @@ class PermissionSet(models.Model):
         hierarchy, and that the geography type and geography fields follow
         the existing wildcard rules.
 
+        Note:
+            All fields are now required, but existing permission sets may still have
+            empty ones. Treat those as invalid before checking the wildcard hierarchy.
+
         Returns:
-            True if both permission hierarchies are valid, otherwise False.
+            True if all fields contain a value and both permission hierarchies are valid, otherwise False.
         """
-        return _wildcard_chain_valid(
-            self.theme, self.sub_theme, self.topic, self.metric
-        ) and _wildcard_chain_valid(self.geography_type, self.geography)
+        metric_attributes = (self.theme, self.sub_theme, self.topic, self.metric)
+        geography_attributes = (self.geography_type, self.geography)
+
+        if not (all(metric_attributes) and all(geography_attributes)):
+            return False
+
+        return _wildcard_chain_valid(*metric_attributes) and _wildcard_chain_valid(
+            *geography_attributes
+        )
 
     def clean(self) -> None:
         """
