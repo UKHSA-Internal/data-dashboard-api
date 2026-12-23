@@ -867,28 +867,27 @@ def _get_relevant_permission_sets(*, permission_sets, theme_id, sub_theme_id, to
 def _resolve_scope_ids(
     *, theme: str, sub_theme: str, topic: str
 ) -> tuple[str, str, str] | None:
-    """Resolve names to string ids, or None if the scope is unknown."""
-    topic_id = (
-        MetricsAPIInterface.get_topic_manager().get_id_by_name(topic) if topic else None
-    )
-    if topic_id is None:
+    if not topic:
         return None
 
-    theme_id = (
-        MetricsAPIInterface.get_theme_manager().get_id_by_name(theme) if theme else None
+    filters = {"name": topic}
+    if sub_theme:
+        filters["sub_theme__name"] = sub_theme
+    if theme:
+        filters["sub_theme__theme__name"] = theme
+
+    topic_model = (
+        Topic.objects.filter(**filters)
+        .select_related("sub_theme__theme")
+        .first()
     )
-    sub_theme_id = (
-        MetricsAPIInterface.get_sub_theme_manager().get_id_by_name(sub_theme)
-        if sub_theme
-        else None
-    )
-    if (theme and theme_id is None) or (sub_theme and sub_theme_id is None):
+    if topic_model is None:
         return None
 
     return (
-        str(topic_id),
-        str(theme_id) if theme_id else "",
-        str(sub_theme_id) if sub_theme_id else "",
+        str(topic_model.id),
+        str(topic_model.sub_theme.theme_id) if theme else "",
+        str(topic_model.sub_theme_id) if sub_theme else "",
     )
 
 
