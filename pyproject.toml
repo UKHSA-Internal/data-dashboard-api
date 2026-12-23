@@ -203,6 +203,7 @@ exclude_dirs = ["tests", ".venv"]
 [tool.pysentry.ignore]
 while_no_fix = [
     "GHSA-5239-wwwm-4pmq",              # pygments==2.19.2
+    "GHSA-rr9w-vmjp-9cg9",              # pillow==13.0.0
 ]
 
 ########################################################################################################################
