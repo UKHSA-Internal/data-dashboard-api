@@ -1018,6 +1018,46 @@ class TestFilterGeographiesByPermission:
         spy_is_geography_permitted.assert_not_called()
         spy_metrics_api_interface.get_geography_type_manager.return_value.get_id_by_name.assert_not_called()
 
+    @mock.patch(f"{MODULE_PATH}._is_geography_permitted")
+    @mock.patch(f"{MODULE_PATH}.MetricsAPIInterface")
+    def test_returns_empty_list_when_scope_ids_cannot_be_resolved(
+        self,
+        spy_metrics_api_interface,
+        spy_is_geography_permitted,
+        spy_relevant_permission_sets,
+        spy_resolve_scope_ids,
+    ):
+        """
+        Given a user without global access
+        And a scope (topic, theme, sub theme) which cannot be resolved to ids
+        When `filter_geographies_by_permission()` is called
+        Then an empty list is returned
+        And no permission sets are evaluated
+        """
+        # Given
+        spy_resolve_scope_ids.return_value = None
+        request = self._build_request(permission_sets=[{"fake": "permission set"}])
+
+        # When
+        filtered = filter_geographies_by_permission(
+            request=request,
+            data=self._build_data(),
+            theme="infectious_disease",
+            sub_theme="respiratory",
+            topic="COVID-19",
+        )
+
+        # Then
+        assert filtered == []
+        spy_resolve_scope_ids.assert_called_once_with(
+            theme="infectious_disease",
+            sub_theme="respiratory",
+            topic="COVID-19",
+        )
+        spy_relevant_permission_sets.assert_not_called()
+        spy_is_geography_permitted.assert_not_called()
+        spy_metrics_api_interface.get_geography_type_manager.assert_not_called()
+
 
 class TestIsGeographyPermitted:
     GEOGRAPHY_TYPE_ID = 4
