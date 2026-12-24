@@ -6,17 +6,27 @@ The application should not interact directly with the `QuerySet` class.
 """
 
 import datetime
+import os
 from collections.abc import Iterable
 from typing import Self
 
 from django.db import models
 from django.db.models.query_utils import Q
 
-from common.auth.permissions import PermissionSetsType, check_chart_permissions_by_name
+from common.auth.permissions import (
+    PermissionSetsType,
+    check_chart_permissions_by_name,
+    check_geography_permissions,
+    check_theme_sub_theme_topic_permissions,
+    normalize_permission_id,
+)
+from common.metrics_interface.interface import MetricsAPIInterface
 from common.virtual_clock import get_embargo_time
 from metrics.data.models import RBACPermission
+from metrics.data.models.core_models import Topic
 
 ALLOWABLE_METRIC_VALUE_RANGE_TYPE = tuple[str | float | int, str | float | int]
+AUTH_ENABLED = str(os.environ.get("AUTH_ENABLED", "")).lower() in {"true", "1"}
 
 
 class CoreTimeSeriesQuerySet(models.QuerySet):
@@ -473,7 +483,12 @@ class CoreTimeSeriesQuerySet(models.QuerySet):
         )
 
     def get_available_geographies(
-        self, *, topic: str, is_public: bool = True
+        self,
+        *,
+        topic: str,
+        is_public: bool = True,
+        theme: str = "",
+        sub_theme: str = "",
     ) -> models.QuerySet:
         """Gets all available geographies for the given `topic` which have at least 1 `CoreTimeSeries` record
 
@@ -484,10 +499,19 @@ class CoreTimeSeriesQuerySet(models.QuerySet):
                         [Row(geography__name='England', geography__geography_type__name='Nation')]>`
 
         """
-        queryset = self.filter(metric__topic__name=topic)
+
+        if theme and sub_theme and not is_public:
+            topic_ids = Topic.objects.filter(
+                name=topic,
+                sub_theme__name=sub_theme,
+                sub_theme__theme__name=theme,
+            ).values("id")
+            queryset = self.filter(metric__topic_id__in=topic_ids)
+        else:
+            queryset = self.filter(metric__topic__name=topic)
+
         queryset = self._exclude_data_under_embargo(queryset=queryset)
 
-        # return only geographies associated with public data if is_public is True, otherwise return all geographies
         if is_public:
             queryset = queryset.filter(is_public=True)
 
@@ -713,7 +737,12 @@ class CoreTimeSeriesManager(models.Manager):
         return CoreTimeSeriesQuerySet(model=self.model, using=self.db)
 
     def get_available_geographies(
-        self, *, topic: str, is_public: bool = True
+        self,
+        *,
+        topic: str,
+        is_public: bool = True,
+        theme: str = "",
+        sub_theme: str = "",
     ) -> models.QuerySet:
         """Gets all available geographies for the given `topic` which have at least 1 `CoreTimeSeries` record
 
@@ -725,7 +754,7 @@ class CoreTimeSeriesManager(models.Manager):
 
         """
         return self.get_queryset().get_available_geographies(
-            topic=topic, is_public=is_public
+            topic=topic, is_public=is_public, theme=theme, sub_theme=sub_theme
         )
 
     def delete_superseded_data(
@@ -808,3 +837,144 @@ class CoreTimeSeriesManager(models.Manager):
         return self.get_queryset().find_latest_released_embargo_for_metrics(
             metrics=metrics
         )
+
+
+def _get_relevant_permission_sets(*, permission_sets, theme_id, sub_theme_id, topic_id):
+    return [
+        ps
+        for ps in permission_sets
+        if isinstance(ps, dict)
+        and check_theme_sub_theme_topic_permissions(
+            permission_theme_id=normalize_permission_id(
+                field_name="theme", permission_set=ps
+            )
+            or "",
+            permission_sub_theme_id=normalize_permission_id(
+                field_name="sub_theme", permission_set=ps
+            )
+            or "",
+            permission_topic_id=normalize_permission_id(
+                field_name="topic", permission_set=ps
+            )
+            or "",
+            theme_id=theme_id,
+            sub_theme_id=sub_theme_id,
+            topic_id=topic_id,
+        )
+    ]
+
+
+def _resolve_scope_ids(
+    *, theme: str, sub_theme: str, topic: str
+) -> tuple[str, str, str] | None:
+    if not topic:
+        return None
+
+    filters = {"name": topic}
+    if sub_theme:
+        filters["sub_theme__name"] = sub_theme
+    if theme:
+        filters["sub_theme__theme__name"] = theme
+
+    topic_model = (
+        Topic.objects.filter(**filters).select_related("sub_theme__theme").first()
+    )
+    if topic_model is None:
+        return None
+
+    return (
+        str(topic_model.id),
+        str(topic_model.sub_theme.theme_id) if theme else "",
+        str(topic_model.sub_theme_id) if sub_theme else "",
+    )
+
+
+def _filter_permitted_geographies(
+    *, entry: dict, geography_type_id: int | None, relevant_permission_sets: list
+) -> list[dict]:
+    return [
+        geography
+        for geography in entry["geographies"]
+        if _is_geography_permitted(
+            geography_id=geography["geography_code"],
+            relevant_permission_sets=relevant_permission_sets,
+            geography_type_id=geography_type_id,
+        )
+    ]
+
+
+def filter_geographies_by_permission(
+    *, request, data: list[dict], theme: str, sub_theme: str, topic: str
+) -> list[dict]:
+    if not AUTH_ENABLED or request is None or request.auth is None:
+        return data
+
+    permission_data = request.user.permission_sets
+    if permission_data["summary"]["has_global_access"]:
+        return data
+
+    scope_ids = _resolve_scope_ids(theme=theme, sub_theme=sub_theme, topic=topic)
+    if scope_ids is None:
+        return []
+    topic_id, theme_id, sub_theme_id = scope_ids
+
+    relevant = _get_relevant_permission_sets(
+        permission_sets=permission_data["permission_sets"],
+        theme_id=theme_id,
+        sub_theme_id=sub_theme_id,
+        topic_id=topic_id,
+    )
+    if not relevant:
+        return []
+
+    geography_type_manager = MetricsAPIInterface.get_geography_type_manager()
+    filtered_data = []
+    for entry in data:
+        allowed = _filter_permitted_geographies(
+            entry=entry,
+            geography_type_id=geography_type_manager.get_id_by_name(
+                entry["geography_type"]
+            ),
+            relevant_permission_sets=relevant,
+        )
+        if allowed:
+            filtered_data.append({**entry, "geographies": allowed})
+
+    return filtered_data
+
+
+def _is_geography_permitted(
+    *,
+    geography_id: str | None,
+    relevant_permission_sets: list,
+    geography_type_id: int | None,
+) -> bool:
+    if geography_type_id is None or geography_id is None:
+        return False
+
+    geography_type_id = str(geography_type_id)
+    geography_id = str(geography_id)
+
+    for permission_set in relevant_permission_sets:
+        permission_geography_type_id = normalize_permission_id(
+            field_name="geography_type", permission_set=permission_set
+        )
+        if permission_geography_type_id is None:
+            continue
+
+        permission_geography_id = (
+            normalize_permission_id(
+                field_name="geography", permission_set=permission_set
+            )
+            or ""
+        )
+
+        if check_geography_permissions(
+            permission_geography_type=permission_geography_type_id,
+            permission_geography_id=permission_geography_id,
+            geography_type=geography_type_id,
+            geography_id=geography_id,
+        ):
+            return True
+
+    return False
