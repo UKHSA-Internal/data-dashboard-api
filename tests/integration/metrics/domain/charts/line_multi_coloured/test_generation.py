@@ -3,6 +3,10 @@ from typing import Any
 
 import plotly.graph_objects
 
+from metrics.domain.charts.chart_settings.base import (
+    LEGEND_MAX_HEIGHT,
+    get_legend_y_position,
+)
 from metrics.domain.charts.chart_settings.single_category import COMPACT_X_AXIS_NTICKS
 from metrics.domain.charts.colour_scheme import RGBAChartLineColours, RGBAColours
 from metrics.domain.charts.common_charts import generation
@@ -90,18 +94,20 @@ class TestLineMultiColouredCharts:
         main_layout = figure.layout
         # Check that the main background colour is a plain white
         assert main_layout.paper_bgcolor == RGBAColours.WHITE.stringified
-        # Check that the main layout is showing the legend
+        # Check that the main layout is showing the legend beneath the chart
         assert main_layout.showlegend
 
         # Check left and right margins are both 0
         assert figure.layout.margin.l == figure.layout.margin.r == 0
 
         # ---Legend checks---
-        # Check that the legend is placed in the centre and above the figure
+        # Check that the legend is placed in the centre beneath the figure
         assert main_layout.legend.orientation == "h"
         assert main_layout.legend.xanchor == "center"
-        assert main_layout.legend.yanchor == "bottom"
-        assert main_layout.legend.y == 1.0
+        assert main_layout.legend.yanchor == "top"
+        assert main_layout.legend.yref == "paper"
+        assert main_layout.legend.y == get_legend_y_position(has_x_axis_title=False)
+        assert main_layout.legend.maxheight == LEGEND_MAX_HEIGHT
         assert main_layout.legend.x == 0.5
 
         # Check the chart sizes are as per the specified parameters
