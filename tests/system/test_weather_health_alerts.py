@@ -1,6 +1,6 @@
 import datetime
+from unittest import mock
 
-import freezegun
 import pytest
 from rest_framework.test import APIClient
 
@@ -8,6 +8,15 @@ from ingestion.file_ingestion import data_ingester
 
 EXPECTED_TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
 TEST_FILENAME = "cold-alert_headline_matrixNumber.json"
+
+
+@pytest.fixture(autouse=True)
+def fixed_embargo_time():
+    with mock.patch(
+        "metrics.interfaces.weather_health_alerts.access.get_embargo_time",
+        return_value=datetime.datetime(2025, 1, 4, 12, tzinfo=datetime.UTC),
+    ):
+        yield
 
 
 class TestIngestion:
@@ -42,7 +51,6 @@ class TestIngestion:
         }
 
     @pytest.mark.django_db
-    @freezegun.freeze_time("2025-01-04 12:00:00")
     def test_currently_live_alert_window_can_be_shortened(self):
         """
         Given an existing alert which is currently live
@@ -87,7 +95,6 @@ class TestIngestion:
         )
 
     @pytest.mark.django_db
-    @freezegun.freeze_time("2025-01-04 12:00:00")
     def test_currently_live_alert_window_can_be_shortened_for_the_same_day(self):
         """
         Given an existing alert which is currently live
@@ -132,7 +139,6 @@ class TestIngestion:
         )
 
     @pytest.mark.django_db
-    @freezegun.freeze_time("2025-01-04 12:00:00")
     def test_currently_live_alert_window_can_be_extended(self):
         """
         Given an existing alert which is currently live
@@ -177,7 +183,6 @@ class TestIngestion:
         )
 
     @pytest.mark.django_db
-    @freezegun.freeze_time("2025-01-04 12:00:00")
     def test_currently_live_alert_level_can_be_updated(self):
         """
         Given an existing alert which is currently live
@@ -217,7 +222,6 @@ class TestIngestion:
         )
 
     @pytest.mark.django_db
-    @freezegun.freeze_time("2025-01-04 12:00:00")
     def test_currently_live_alert_level_can_be_cancelled(self):
         """
         Given an existing alert which is currently live
