@@ -18,7 +18,7 @@ def fixed_embargo_time():
     ):
         yield
 
-    
+
 class TestIngestion:
     @property
     def geography_code(self) -> str:
