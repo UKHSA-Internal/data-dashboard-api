@@ -10,15 +10,19 @@ name: DevOps Pipeline (Standard)
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-#  push:
-#    branches:
-#      - main
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
   standard-pipeline:
     name: Standard pipeline
     permissions:
+      actions: read
       contents: read
       id-token: write
-    uses: UKHSA-Internal/devops-pipeline/.github/workflows/standard-pipeline.yml@v1
+    # TEMPORARY: pinned for testing. Change to @v1 after pipeline release 1.6.0, before merging.
+    uses: UKHSA-Internal/devops-pipeline/.github/workflows/standard-pipeline.yml@task/DP-246/dashboard-pinned
+    # Passes SNYK_TOKEN to the pipeline's Scan stage; the pipeline uses no other secret.
+    secrets: inherit
