@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from metrics.data.models.core_models import CoreTimeSeries, CoreHeadline
 from tests.factories.metrics.headline import CoreHeadlineFactory
+from tests.integration.metrics.api.views.common import DualCategoryBadRequestsTestMixin
 
 
 @pytest.mark.django_db
@@ -169,3 +170,7 @@ class TestDualCategoryTablesView:
         # Then
         assert response.status_code == HTTPStatus.OK
         assert expected_response == response.data
+
+
+class TestDualCategoryTablesViewBadRequests(DualCategoryBadRequestsTestMixin):
+    path = "/api/tables/dual-category/v1/"
