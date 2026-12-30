@@ -673,7 +673,11 @@ class TestChartsInterface:
             },
             "compact_rotated": {
                 "data": [{"x": ["2024-01-01"], "y": [1]}],
-                "layout": {"xaxis": {"nticks": 5}, "yaxis": {}},
+                "layout": {
+                    "xaxis": {"nticks": 5},
+                    "yaxis": {},
+                    "height": MINIMUM_EXPECTED_COMPACT_HEIGHT,
+                },
             },
         }
 

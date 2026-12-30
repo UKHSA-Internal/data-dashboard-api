@@ -17,7 +17,7 @@ MINIMUM_EXPECTED_COMPACT_HEIGHT = 400
 EXPECTED_NINE_BAR_COMPACT_HEIGHT = 425
 EXPECTED_ROTATED_LEGEND_WITH_TITLE_Y_POSITION = -0.35
 EXPECTED_ROTATED_SUBPLOT_LEGEND_WITH_TITLE_Y_POSITION = -0.35
-EXPECTED_Y_AXIS_TITLE_TOP_MARGIN = 50
+EXPECTED_Y_AXIS_TITLE_TOP_MARGIN = 30
 
 
 class TestBuildFigureConfig:
@@ -43,7 +43,11 @@ class TestBuildFigureConfig:
 
         assert config["full"]["layout"]["xaxis"]["nticks"] == (FULL_WIDTH_X_AXIS_NTICKS)
         assert config["compact"]["layout"]["xaxis"]["nticks"] == (COMPACT_X_AXIS_NTICKS)
-        assert config["compact_rotated"] == config["compact"]
+        assert config["compact_rotated"]["data"] == config["compact"]["data"]
+        assert config["compact_rotated"]["layout"] == {
+            **config["compact"]["layout"],
+            "height": MINIMUM_EXPECTED_COMPACT_HEIGHT,
+        }
         assert config["compact"]["data"] == config["full"]["data"]
         for mode in ("full", "compact", "compact_rotated"):
             layout = config[mode]["layout"]
@@ -56,7 +60,7 @@ class TestBuildFigureConfig:
                     "yref": "paper",
                     "x": 0,
                     "y": 1,
-                    "yshift": 10,
+                    "yshift": 5,
                     "xanchor": "left",
                     "yanchor": "bottom",
                     "showarrow": False,
@@ -180,7 +184,7 @@ class TestBuildFigureConfig:
                 "yref": "paper",
                 "x": 0,
                 "y": 1,
-                "yshift": 10,
+                "yshift": 5,
                 "xanchor": "left",
                 "yanchor": "bottom",
                 "showarrow": False,
@@ -189,7 +193,12 @@ class TestBuildFigureConfig:
                 "font": {"family": "Arial", "color": "#0b0c0c", "size": 14},
             }
         ]
-        assert rotated_layout["margin"] == {"l": 0, "r": 0, "b": 0, "t": 50}
+        assert rotated_layout["margin"] == {
+            "l": 0,
+            "r": 0,
+            "b": 0,
+            "t": EXPECTED_Y_AXIS_TITLE_TOP_MARGIN,
+        }
         assert rotated_layout["height"] == MINIMUM_EXPECTED_COMPACT_HEIGHT
         assert rotated_layout["shapes"] == [
             {
@@ -277,6 +286,30 @@ class TestBuildFigureConfig:
                 assert legend["yref"] == "paper"
                 assert legend["yanchor"] == "top"
                 assert legend["maxheight"] == LEGEND_MAX_HEIGHT
+
+    def test_moves_legend_lower_for_nulti_line_x_axis_ticks(self):
+        multi_line_axis_configs = (
+            {"tickformat": "%b<br>%Y"},
+            {"ticktext": ["Jan<br>2027"]},
+            {"tickformatstops": [{"dtickrange": ["M1", "M12"], "value": "%b<br>%Y"}]},
+        )
+
+        for x_axis in multi_line_axis_configs:
+            for x_axis_title in (None, {"text": "Date"}):
+                figure = self._build_bar_figure(stacked=False)
+                figure["layout"]["xaxis"] = {**x_axis}
+                if x_axis_title:
+                    figure["layout"]["xaxis"]["title"] = x_axis_title
+
+                config = build_figure_config(figure=figure)
+
+                for mode in ("full", "compact", "compact_rotated"):
+                    assert config[mode]["layout"]["legend"]["y"] == (
+                        get_legend_y_position(
+                            has_x_axis_title=bool(x_axis_title),
+                            has_multi_line_x_axis_ticks=True,
+                        )
+                    )
 
     def test_treats_below_plot_subplot_annotation_as_an_x_axis_title(self):
         figure = self._build_bar_figure(stacked=False)
@@ -462,7 +495,7 @@ class TestBuildFigureConfig:
                 "yref": "paper",
                 "x": 0,
                 "y": 1,
-                "yshift": 10,
+                "yshift": 5,
                 "xanchor": "left",
                 "yanchor": "bottom",
                 "showarrow": False,
@@ -504,7 +537,7 @@ class TestBuildFigureConfig:
         )
 
         assert config["compact_rotated"]["layout"] == {
-            "margin": {"l": 104, "r": 24, "b": 128, "t": 50},
+            "margin": {"l": 104, "r": 24, "b": 128, "t": 30},
             "height": MINIMUM_EXPECTED_COMPACT_HEIGHT,
         }
 
@@ -677,7 +710,7 @@ class TestBuildFigureConfig:
             "yref": "paper",
             "x": 0,
             "y": 1,
-            "yshift": 10,
+            "yshift": 5,
             "xanchor": "left",
             "yanchor": "bottom",
             "showarrow": False,

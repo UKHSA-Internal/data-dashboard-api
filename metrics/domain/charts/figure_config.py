@@ -36,10 +36,10 @@ COMPACT_CHART_BASE_HEIGHT = 200
 COMPACT_CHART_HEIGHT_PER_BAR = 25
 MINIMUM_COMPACT_CHART_HEIGHT = 400
 ROTATED_CATEGORY_LABEL_MAX_CHARACTERS = 18
-Y_AXIS_TITLE_TOP_MARGIN = 50
+Y_AXIS_TITLE_TOP_MARGIN = 30
 Y_AXIS_TITLE_FONT_SIZE = 14
 # Keep the title-to-plot gap stable when rotated charts grow vertically.
-Y_AXIS_TITLE_Y_SHIFT = 10
+Y_AXIS_TITLE_Y_SHIFT = 5
 ROTATED_SUBPLOT_Y_AXIS_TITLE_ANGLE = -90
 X_AXIS_TITLE_CENTRE_POSITION = 0.5
 
@@ -187,6 +187,35 @@ def _has_x_axis_title(layout: Mapping[str, Any]) -> bool:
     )
 
 
+def _has_multi_line_x_axis_ticks(layout: Mapping[str, Any]) -> bool:
+    """Returns whether an x-axis can render explicitly multi-line tick labels."""
+
+    def contains_line_break(value: Any) -> bool:
+        return isinstance(value, str) and "<br" in value.lower()
+
+    for axis_key, axis in layout.items():
+        if not AXIS_KEY_PATTERN.match(axis_key) or not isinstance(axis, Mapping):
+            continue
+
+        if contains_line_break(axis.get("tickformat")):
+            return True
+
+        tick_text = axis.get("ticktext")
+        if isinstance(tick_text, (list, tuple)) and any(
+            contains_line_break(value) for value in tick_text
+        ):
+            return True
+
+        tick_format_stops = axis.get("tickformatstops")
+        if isinstance(tick_format_stops, (list, tuple)) and any(
+            isinstance(stop, Mapping) and contains_line_break(stop.get("value"))
+            for stop in tick_format_stops
+        ):
+            return True
+
+    return False
+
+
 def _add_legend_config(
     *,
     layout: dict,
@@ -196,10 +225,14 @@ def _add_legend_config(
     """Apply the shared below-plot legend policy to a responsive layout."""
     legend = copy.deepcopy(dict(source_legend))
     has_x_axis_title = _has_x_axis_title(layout)
+    has_multi_line_x_axis_ticks = _has_multi_line_x_axis_ticks(layout)
     legend_y_position = (
         SUBPLOT_LEGEND_Y_POSITION_WITH_X_AXIS_TITLE
         if use_subplot_title_clearance and has_x_axis_title
-        else get_legend_y_position(has_x_axis_title=has_x_axis_title)
+        else get_legend_y_position(
+            has_x_axis_title=has_x_axis_title,
+            has_multi_line_x_axis_ticks=has_multi_line_x_axis_ticks,
+        )
     )
     legend.update(
         {
@@ -564,6 +597,20 @@ def _calculate_compact_bar_chart_height(traces: list | tuple) -> int:
     return max(MINIMUM_COMPACT_CHART_HEIGHT, calculated_height)
 
 
+def _add_compact_rotated_height(
+    *, layout: dict, traces: list | tuple, rotate_compact: bool
+) -> None:
+    """Set a responsive minimum, retaining height base don category number"""
+    if not rotate_compact and not traces:
+        return
+
+    layout["height"] = (
+        _calculate_compact_bar_chart_height(traces)
+        if rotate_compact
+        else MINIMUM_COMPACT_CHART_HEIGHT
+    )
+
+
 def build_figure_config(
     *,
     figure: Any,
@@ -617,16 +664,20 @@ def build_figure_config(
             source_margin=layout.get("margin"),
         )
 
-    if rotate_compact:
-        # Subplots retains their shared category labels in the legend and use each
-        # categorical y-axis for the subplot title. Replacing the primary y-axis
-        # ticks with all trace categories would overwrite the first subplot title.
-        if not rotate_subplot_grid:
-            _add_wrapped_category_labels(
-                layout=compact_rotated_layout,
-                traces=traces,
-            )
-        compact_rotated_layout["height"] = _calculate_compact_bar_chart_height(traces)
+    # Subplots retains their shared category labels in the legend and use each
+    # categorical y-axis for the subplot title. Replacing the primary y-axis
+    # ticks with all trace categories would overwrite the first subplot title.
+    if rotate_compact and not rotate_subplot_grid:
+        _add_wrapped_category_labels(
+            layout=compact_rotated_layout,
+            traces=traces,
+        )
+
+    _add_compact_rotated_height(
+        layout=compact_rotated_layout,
+        traces=traces,
+        rotate_compact=rotate_compact,
+    )
 
     source_legend = layout.get("legend")
     if isinstance(source_legend, Mapping):
