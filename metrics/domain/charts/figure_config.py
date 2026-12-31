@@ -316,7 +316,7 @@ def _position_rotated_subplot_grid(
 def _position_rotated_subplot_annotations(annotations: list[dict]) -> None:
     """Centre the shared categorical-axis title above the rotated subplot grid."""
     for annotation in annotations:
-        # We need to intorduce a better way of targetting just this annotation rather
+        # We need to introduce a better way of targeting just this annotation rather
         # than relying on it having certain properties
         if (
             annotation.get("xref") == "paper"
