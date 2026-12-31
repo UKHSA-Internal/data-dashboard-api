@@ -36,8 +36,10 @@ COMPACT_CHART_BASE_HEIGHT = 200
 COMPACT_CHART_HEIGHT_PER_BAR = 25
 MINIMUM_COMPACT_CHART_HEIGHT = 400
 ROTATED_CATEGORY_LABEL_MAX_CHARACTERS = 18
-ROTATED_Y_AXIS_TITLE_TOP_MARGIN = 50
-ROTATED_Y_AXIS_TITLE_FONT_SIZE = 14
+Y_AXIS_TITLE_TOP_MARGIN = 30
+Y_AXIS_TITLE_FONT_SIZE = 14
+# Keep the title-to-plot gap stable when rotated charts grow vertically.
+Y_AXIS_TITLE_Y_SHIFT = 5
 ROTATED_SUBPLOT_Y_AXIS_TITLE_ANGLE = -90
 X_AXIS_TITLE_CENTRE_POSITION = 0.5
 
@@ -185,6 +187,35 @@ def _has_x_axis_title(layout: Mapping[str, Any]) -> bool:
     )
 
 
+def _has_multi_line_x_axis_ticks(layout: Mapping[str, Any]) -> bool:
+    """Returns whether an x-axis can render explicitly multi-line tick labels."""
+
+    def contains_line_break(value: Any) -> bool:
+        return isinstance(value, str) and "<br" in value.lower()
+
+    for axis_key, axis in layout.items():
+        if not AXIS_KEY_PATTERN.match(axis_key) or not isinstance(axis, Mapping):
+            continue
+
+        if contains_line_break(axis.get("tickformat")):
+            return True
+
+        tick_text = axis.get("ticktext")
+        if isinstance(tick_text, (list, tuple)) and any(
+            contains_line_break(value) for value in tick_text
+        ):
+            return True
+
+        tick_format_stops = axis.get("tickformatstops")
+        if isinstance(tick_format_stops, (list, tuple)) and any(
+            isinstance(stop, Mapping) and contains_line_break(stop.get("value"))
+            for stop in tick_format_stops
+        ):
+            return True
+
+    return False
+
+
 def _add_legend_config(
     *,
     layout: dict,
@@ -194,10 +225,14 @@ def _add_legend_config(
     """Apply the shared below-plot legend policy to a responsive layout."""
     legend = copy.deepcopy(dict(source_legend))
     has_x_axis_title = _has_x_axis_title(layout)
+    has_multi_line_x_axis_ticks = _has_multi_line_x_axis_ticks(layout)
     legend_y_position = (
         SUBPLOT_LEGEND_Y_POSITION_WITH_X_AXIS_TITLE
         if use_subplot_title_clearance and has_x_axis_title
-        else get_legend_y_position(has_x_axis_title=has_x_axis_title)
+        else get_legend_y_position(
+            has_x_axis_title=has_x_axis_title,
+            has_multi_line_x_axis_ticks=has_multi_line_x_axis_ticks,
+        )
     )
     legend.update(
         {
@@ -279,16 +314,21 @@ def _position_rotated_subplot_grid(
 
 
 def _position_rotated_subplot_annotations(annotations: list[dict]) -> None:
-    """Move the shared categorical-axis title above the rotated subplot grid."""
+    """Centre the shared categorical-axis title above the rotated subplot grid."""
     for annotation in annotations:
+        # We need to introduce a better way of targeting just this annotation rather
+        # than relying on it having certain properties
         if (
             annotation.get("xref") == "paper"
             and annotation.get("yref") == "paper"
             and annotation.get("textangle") == ROTATED_SUBPLOT_Y_AXIS_TITLE_ANGLE
         ):
-            horizontal_title_annotation = _build_rotated_y_axis_title_annotation(
+            horizontal_title_annotation = _build_y_axis_title_annotation(
                 title=annotation
             )
+            # Use the reserved left margin to reduce overlap with 'target' labels.
+            horizontal_title_annotation["xanchor"] = "center"
+            horizontal_title_annotation["align"] = "center"
             annotation.clear()
             annotation.update(horizontal_title_annotation)
 
@@ -474,20 +514,21 @@ def _add_wrapped_category_labels(*, layout: dict, traces: list | tuple) -> None:
     y_axis["autorange"] = "reversed"
 
 
-def _build_rotated_y_axis_title_annotation(*, title: Mapping[str, Any]) -> dict:
+def _build_y_axis_title_annotation(*, title: Mapping[str, Any]) -> dict:
     """Build the horizontal annotation displayed above the y-axis."""
     source_font = title.get("font")
     annotation_font = (
         copy.deepcopy(dict(source_font)) if isinstance(source_font, Mapping) else {}
     )
-    annotation_font.setdefault("size", ROTATED_Y_AXIS_TITLE_FONT_SIZE)
+    annotation_font.setdefault("size", Y_AXIS_TITLE_FONT_SIZE)
     return {
         "text": copy.deepcopy(title["text"]),
         "xref": "paper",
         "yref": "paper",
         "x": 0,
-        "y": 1.05,
-        "xanchor": "center",
+        "y": 1,
+        "yshift": Y_AXIS_TITLE_Y_SHIFT,
+        "xanchor": "left",
         "yanchor": "bottom",
         "showarrow": False,
         "align": "left",
@@ -496,8 +537,8 @@ def _build_rotated_y_axis_title_annotation(*, title: Mapping[str, Any]) -> dict:
     }
 
 
-def _add_rotated_y_axis_title_annotation(*, layout: dict, source_margin: Any) -> None:
-    """Replace the rotated y-axis title with horizontal text above the axis."""
+def _add_y_axis_title_annotation(*, layout: dict, source_margin: Any) -> None:
+    """Replace the y-axis title with horizontal text above the axis."""
     y_axis = layout.get("yaxis")
     if not isinstance(y_axis, dict):
         return
@@ -507,13 +548,29 @@ def _add_rotated_y_axis_title_annotation(*, layout: dict, source_margin: Any) ->
         return
 
     y_axis.pop("title")
-    title_annotation = _build_rotated_y_axis_title_annotation(title=title)
-    layout.setdefault("annotations", []).append(title_annotation)
-    rotated_margin = (
-        copy.deepcopy(dict(source_margin)) if isinstance(source_margin, Mapping) else {}
+    title_annotation = _build_y_axis_title_annotation(title=title)
+    annotations = layout.get("annotations")
+    layout["annotations"] = (
+        [*copy.deepcopy(annotations), title_annotation]
+        if isinstance(annotations, (list, tuple))
+        else [title_annotation]
     )
-    rotated_margin["t"] = ROTATED_Y_AXIS_TITLE_TOP_MARGIN
-    layout["margin"] = rotated_margin
+    margin = (
+        copy.deepcopy(dict(layout["margin"]))
+        if isinstance(layout.get("margin"), Mapping)
+        else (
+            copy.deepcopy(dict(source_margin))
+            if isinstance(source_margin, Mapping)
+            else {}
+        )
+    )
+    current_top_margin = margin.get("t")
+    margin["t"] = (
+        max(current_top_margin, Y_AXIS_TITLE_TOP_MARGIN)
+        if isinstance(current_top_margin, (int, float))
+        else Y_AXIS_TITLE_TOP_MARGIN
+    )
+    layout["margin"] = margin
 
 
 def _count_bar_categories(traces: list | tuple) -> int:
@@ -543,6 +600,20 @@ def _calculate_compact_bar_chart_height(traces: list | tuple) -> int:
         COMPACT_CHART_BASE_HEIGHT + number_of_bars * COMPACT_CHART_HEIGHT_PER_BAR
     )
     return max(MINIMUM_COMPACT_CHART_HEIGHT, calculated_height)
+
+
+def _add_compact_rotated_height(
+    *, layout: dict, traces: list | tuple, rotate_compact: bool
+) -> None:
+    """Set a responsive minimum, retaining height base don category number"""
+    if not rotate_compact and not traces:
+        return
+
+    layout["height"] = (
+        _calculate_compact_bar_chart_height(traces)
+        if rotate_compact
+        else MINIMUM_COMPACT_CHART_HEIGHT
+    )
 
 
 def build_figure_config(
@@ -588,19 +659,30 @@ def build_figure_config(
         rotate_subplot_grid=rotate_subplot_grid,
     )
 
-    if rotate_compact:
-        # Subplots retains their shared category labels in the legend and use each
-        # categorical y-axis for the subplot title. Replacing the primary y-axis
-        # ticks with all trace categories would overwrite the first subplot title.
-        if not rotate_subplot_grid:
-            _add_wrapped_category_labels(
-                layout=compact_rotated_layout,
-                traces=traces,
-            )
-        _add_rotated_y_axis_title_annotation(
-            layout=compact_rotated_layout, source_margin=layout.get("margin")
+    for responsive_layout in (
+        full_layout,
+        compact_layout,
+        compact_rotated_layout,
+    ):
+        _add_y_axis_title_annotation(
+            layout=responsive_layout,
+            source_margin=layout.get("margin"),
         )
-        compact_rotated_layout["height"] = _calculate_compact_bar_chart_height(traces)
+
+    # Subplots retains their shared category labels in the legend and use each
+    # categorical y-axis for the subplot title. Replacing the primary y-axis
+    # ticks with all trace categories would overwrite the first subplot title.
+    if rotate_compact and not rotate_subplot_grid:
+        _add_wrapped_category_labels(
+            layout=compact_rotated_layout,
+            traces=traces,
+        )
+
+    _add_compact_rotated_height(
+        layout=compact_rotated_layout,
+        traces=traces,
+        rotate_compact=rotate_compact,
+    )
 
     source_legend = layout.get("legend")
     if isinstance(source_legend, Mapping):

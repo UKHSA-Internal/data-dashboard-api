@@ -12,14 +12,20 @@ logger = logging.getLogger(__name__)
 LEGEND_MAX_HEIGHT = 0.5
 LEGEND_Y_POSITION = -0.2
 LEGEND_X_AXIS_TITLE_OFFSET = 0.15
+LEGEND_MULTI_LINE_X_AXIS_TICK_OFFSET = 0.1
 
 
-def get_legend_y_position(*, has_x_axis_title: bool) -> float:
+def get_legend_y_position(
+    *, has_x_axis_title: bool, has_multi_line_x_axis_ticks: bool = False
+) -> float:
     """Return the paper-relative position for the legend's top edge."""
+    position = LEGEND_Y_POSITION
     if has_x_axis_title:
-        return round(LEGEND_Y_POSITION - LEGEND_X_AXIS_TITLE_OFFSET, 2)
+        position -= LEGEND_X_AXIS_TITLE_OFFSET
+    if has_multi_line_x_axis_ticks:
+        position -= LEGEND_MULTI_LINE_X_AXIS_TICK_OFFSET
 
-    return LEGEND_Y_POSITION
+    return round(position, 2)
 
 
 class ChartSettings(ABC):
