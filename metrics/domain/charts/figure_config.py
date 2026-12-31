@@ -314,8 +314,10 @@ def _position_rotated_subplot_grid(
 
 
 def _position_rotated_subplot_annotations(annotations: list[dict]) -> None:
-    """Move the shared categorical-axis title above the rotated subplot grid."""
+    """Centre the shared categorical-axis title above the rotated subplot grid."""
     for annotation in annotations:
+        # We need to intorduce a better way of targetting just this annotation rather
+        # than relying on it having certain properties
         if (
             annotation.get("xref") == "paper"
             and annotation.get("yref") == "paper"
@@ -324,6 +326,9 @@ def _position_rotated_subplot_annotations(annotations: list[dict]) -> None:
             horizontal_title_annotation = _build_y_axis_title_annotation(
                 title=annotation
             )
+            # Use the reserved left margin to reduce overlap with 'target' labels.
+            horizontal_title_annotation["xanchor"] = "center"
+            horizontal_title_annotation["align"] = "center"
             annotation.clear()
             annotation.update(horizontal_title_annotation)
 

@@ -496,10 +496,10 @@ class TestBuildFigureConfig:
                 "x": 0,
                 "y": 1,
                 "yshift": 5,
-                "xanchor": "left",
+                "xanchor": "center",
                 "yanchor": "bottom",
                 "showarrow": False,
-                "align": "left",
+                "align": "center",
                 "textangle": 0,
                 "font": {"family": "Arial", "size": 14},
             }
